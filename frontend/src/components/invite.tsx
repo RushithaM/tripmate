@@ -1,18 +1,24 @@
 "use client";
 
 import { dateOfDay, type Invite, joinInput, type Reply } from "@tripmate/shared";
-import { useState } from "react";
-import { useInvite } from "@/lib/api";
+import { useMemo, useState } from "react";
+import { ApiError, sharedDocumentUrl, useInvite } from "@/lib/api";
 import { clock, dueText, longDay, rupees, weekday } from "@/lib/dates";
+import { DocumentList, DocumentView, type Source, useOpenDocument, useSavedDocuments } from "./documents";
+import { FilePicker } from "./file-picker";
 import { artOfPlace, PhotoCredits, photoOfPlace, Picture } from "./picture";
 import { TripHero } from "./trip-header";
 import { Button, buttonStyles, CopyButton, ErrorNote, Field, Heading, inputStyles, Loading, Pill, TickBox } from "./ui";
 
 /** What a friend sees from a share link. */
 export function InvitePage({ token }: { token: string }) {
-  const { invite, answer, pay, finishTask } = useInvite(token);
+  const { invite, answer, pay, finishTask, setId } = useInvite(token);
   const trip = invite.data;
-  if (invite.error) {
+  const source = useMemo<Source>(() => ({ scope: token, getUrl: (id) => sharedDocumentUrl(token, id) }), [token]);
+  const saved = useSavedDocuments(source, trip?.documents);
+  const viewer = useOpenDocument();
+  // Without internet the saved trip stays. A clear answer, such as a link that stopped working, replaces it.
+  if (invite.error && (!trip || (invite.error instanceof ApiError && invite.error.status >= 400 && invite.error.status < 500))) {
     return (
       <div className="flex min-h-dvh flex-col justify-center gap-4 px-6">
         <ErrorNote error={invite.error} onRetry={() => invite.refetch()} />
@@ -20,6 +26,9 @@ export function InvitePage({ token }: { token: string }) {
     );
   }
   if (!trip) return <Loading />;
+
+  const opened = trip.documents.find((d) => d.id === viewer.id);
+  if (opened) return <DocumentView document={opened} source={source} onBack={viewer.close} />;
 
   const { me } = trip;
   const approved = !!me?.approved;
@@ -41,6 +50,19 @@ export function InvitePage({ token }: { token: string }) {
             <Answer trip={trip} answer={answer} />
             <YourCosts trip={trip} pay={pay} />
             <YourTasks trip={trip} finishTask={finishTask} />
+            <DocumentList documents={trip.documents} saved={saved} onOpen={viewer.open} />
+            {me.reply === "in" && (
+              <section className="flex flex-col gap-3">
+                <ErrorNote error={setId.error} />
+                <div className="flex items-center gap-2 rounded-2xl bg-white p-2 shadow-card">
+                  <TickBox done={trip.idReady} label="My ID is ready" onChange={(ready) => setId.mutate(ready)} />
+                  <div className="min-w-0">
+                    <p className="font-bold">My ID is ready</p>
+                    <p className="text-sm text-muted">Just a tick for {trip.organiser}. Don’t send your ID here.</p>
+                  </div>
+                </div>
+              </section>
+            )}
             <section className="flex flex-col gap-2 px-1">
               <Heading>Who’s going</Heading>
               <p className="break-words">{[trip.organiser, ...trip.friends].join(", ")}</p>
@@ -176,7 +198,7 @@ function YourCosts({ trip, pay }: { trip: Invite; pay: Hook["pay"] }) {
       <Heading>Your share</Heading>
       <ErrorNote error={pay.error} />
       {trip.costs.map((cost) => {
-        const send = (paid: boolean) => pay.mutate({ costId: cost.id, paid }, { onSuccess: () => setOpen(null) });
+        const send = (paid: boolean, screenshot?: File | null) => pay.mutate({ costId: cost.id, paid, screenshot }, { onSuccess: () => setOpen(null) });
         return (
           <article key={cost.id} className="flex flex-col gap-3.5 rounded-2xl bg-white p-4 shadow-card">
             <div className="flex items-center justify-between gap-3">
@@ -203,7 +225,7 @@ function YourCosts({ trip, pay }: { trip: Invite; pay: Hook["pay"] }) {
                 </button>
               </div>
             )}
-            {cost.status === "unpaid" && open === cost.id && <PaySteps trip={trip} cost={cost} busy={pay.isPending} onPaid={() => send(true)} />}
+            {cost.status === "unpaid" && open === cost.id && <PaySteps trip={trip} cost={cost} busy={pay.isPending} onPaid={(screenshot) => send(true, screenshot)} />}
           </article>
         );
       })}
@@ -211,7 +233,8 @@ function YourCosts({ trip, pay }: { trip: Invite; pay: Hook["pay"] }) {
   );
 }
 
-function PaySteps({ trip, cost, busy, onPaid }: { trip: Invite; cost: Invite["costs"][number]; busy: boolean; onPaid: () => void }) {
+function PaySteps({ trip, cost, busy, onPaid }: { trip: Invite; cost: Invite["costs"][number]; busy: boolean; onPaid: (screenshot: File | null) => void }) {
+  const [screenshot, setScreenshot] = useState<File | null>(null);
   // The standard UPI link. Some UPI apps refuse it for personal IDs, so the ID can be copied too.
   const upi =
     trip.upiId &&
@@ -244,8 +267,9 @@ function PaySteps({ trip, cost, busy, onPaid }: { trip: Invite; cost: Invite["co
       </div>
       <div className="flex flex-col gap-2.5">
         <h4 className="font-bold">2. Tell {trip.organiser}</h4>
-        <Button disabled={busy} onClick={onPaid}>
-          I’ve paid
+        <FilePicker label="Add a screenshot (optional)" accept="image/*" file={screenshot} onChoose={setScreenshot} />
+        <Button disabled={busy} onClick={() => onPaid(screenshot)}>
+          {busy ? "Sending…" : "I’ve paid"}
         </Button>
         <p className="text-sm text-muted">The money goes straight to {trip.organiser}. Tripmate never holds it.</p>
       </div>

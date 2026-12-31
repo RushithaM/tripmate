@@ -1,8 +1,9 @@
 "use client";
 
-import type { CostInput, Invite, JoinInput, Money, People, Photo, PhotoInput, Reminder, ReminderInput, Stop, StopInput, StopPatch, Task, TaskInput, Trip, TripDetail, TripInput } from "@tripmate/shared";
+import type { CostInput, DocumentInput, Documents, Invite, JoinInput, Money, People, Photo, PhotoInput, Reminder, ReminderInput, Stop, StopInput, StopPatch, Task, TaskInput, Trip, TripDetail, TripInput, Upload } from "@tripmate/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { sendFile } from "./files";
 import { getToken, useSession } from "./session";
 import { lookUpPhotos } from "./wikipedia";
 
@@ -208,14 +209,22 @@ export function useInvite(token: string) {
     onSuccess: () => queries.invalidateQueries({ queryKey }),
   });
   const pay = useMutation({
-    mutationFn: ({ costId, paid }: { costId: string; paid: boolean }) => request<void>("PUT", `${path}/costs/${costId}`, { paid }),
+    mutationFn: async ({ costId, paid, screenshot }: { costId: string; paid: boolean; screenshot?: File | null }) => {
+      const costPath = `${path}/costs/${costId}`;
+      const screenshotId = screenshot ? await sendFile(screenshot, () => request<Upload>("POST", `${costPath}/screenshot`)) : undefined;
+      await request<void>("PUT", costPath, { paid, screenshotId });
+    },
     onSettled: () => queries.invalidateQueries({ queryKey }),
   });
   const finishTask = useMutation({
     mutationFn: ({ taskId, done }: { taskId: string; done: boolean }) => request<void>("PUT", `${path}/tasks/${taskId}`, { done }),
     onSettled: () => queries.invalidateQueries({ queryKey }),
   });
-  return { invite, answer, pay, finishTask };
+  const setId = useMutation({
+    mutationFn: (ready: boolean) => request<void>("PUT", `${path}/id`, { ready }),
+    onSettled: () => queries.invalidateQueries({ queryKey }),
+  });
+  return { invite, answer, pay, finishTask, setId };
 }
 
 const moneyKey = (tripId: string) => ["money", tripId] as const;
@@ -300,4 +309,44 @@ export function useReminders(tripId: string) {
     onSuccess: () => queries.invalidateQueries({ queryKey }),
   });
   return { list, note };
+}
+
+type FileLink = { url: string };
+export const documentUrl = (tripId: string, id: string) => request<FileLink>("GET", `/trips/${tripId}/documents/${id}/file`);
+export const sharedDocumentUrl = (token: string, id: string) => request<FileLink>("GET", `/join/${encodeURIComponent(token)}/documents/${id}/file`);
+export const screenshotUrl = (tripId: string, costId: string, memberId: string) =>
+  request<FileLink>("GET", `/trips/${tripId}/costs/${costId}/payments/${memberId}/screenshot`);
+
+const documentsKey = (tripId: string) => ["documents", tripId] as const;
+
+export function useDocuments(tripId: string) {
+  const { status } = useSession();
+  return useQuery({
+    queryKey: documentsKey(tripId),
+    queryFn: () => request<Documents>("GET", `/trips/${encodeURIComponent(tripId)}/documents`),
+    enabled: status === "in",
+  });
+}
+
+export function useDocumentActions(tripId: string) {
+  const queries = useQueryClient();
+  const refresh = () => queries.invalidateQueries({ queryKey: documentsKey(tripId) });
+  const path = `/trips/${tripId}/documents`;
+  return {
+    save: useMutation({
+      mutationFn: async ({ id, file, input }: { id?: string; file: File | null; input: Omit<DocumentInput, "fileId"> }) => {
+        const fileId = file ? await sendFile(file, () => request<Upload>("POST", `/trips/${tripId}/uploads`)) : undefined;
+        return id ? request("PATCH", `${path}/${id}`, { ...input, fileId }) : request("POST", path, { ...input, fileId });
+      },
+      onSuccess: refresh,
+    }),
+    remove: useMutation({
+      mutationFn: (id: string) => request<void>("DELETE", `${path}/${id}`),
+      onSuccess: () => void refresh(), // not awaited, so the open document can close first
+    }),
+    setId: useMutation({
+      mutationFn: (input: { memberId: string | null; ready: boolean }) => request<void>("PUT", `/trips/${tripId}/ids`, input),
+      onSuccess: refresh,
+    }),
+  };
 }

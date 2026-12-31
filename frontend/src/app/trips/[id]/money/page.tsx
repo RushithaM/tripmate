@@ -4,6 +4,7 @@ import { type Cost, type Trip, upiInput } from "@tripmate/shared";
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { CostForm } from "@/components/cost-form";
+import { Screenshot } from "@/components/screenshot";
 import { TripHeader } from "@/components/trip-header";
 import { TripPage } from "@/components/trip-page";
 import { Button, ErrorNote, Field, Heading, Icon, icons, inputStyles, Loading, Pill } from "@/components/ui";
@@ -41,6 +42,7 @@ function Money({ trip }: { trip: Trip }) {
                       {share.name} says they paid {rupees(cost.amount)}
                     </p>
                     <p className="mt-0.5 text-[15px]">{cost.name}. Check your bank app first.</p>
+                    {share.screenshot && <Screenshot tripId={trip.id} costId={cost.id} memberId={share.memberId} name={share.name} />}
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
                     <Button disabled={setPaid.isPending} className="px-2!" onClick={() => answer(true)}>

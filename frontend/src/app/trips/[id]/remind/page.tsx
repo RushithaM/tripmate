@@ -95,7 +95,7 @@ function Remind({ tripId, about, hasLink }: { tripId: string; about: About; hasL
         <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={7} maxLength={1000} className="w-full resize-none rounded-2xl border border-edge bg-white p-4 text-base leading-normal" />
         <span className="text-sm text-muted">Edit it if you like. In WhatsApp, pick the chat and press send. Nothing is sent until you do.</span>
       </label>
-      {!hasLink && <p className="rounded-2xl bg-sand p-4 text-[15px]">This trip has no invite link right now, so the message doesn’t include one. You can create one under Friends.</p>}
+      {!hasLink && <p className="rounded-2xl bg-sand p-4 text-[15px]">This trip has no invite link right now, so the message doesn’t include one. You can create one where the trip says who’s going.</p>}
       {days.length > 0 && (
         <section className="flex flex-col gap-2">
           <Heading>Earlier reminders</Heading>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { CostForm } from "@/components/cost-form";
+import { Screenshot } from "@/components/screenshot";
 import { TripPage } from "@/components/trip-page";
 import { BackLink, Button, buttonStyles, ErrorNote, Initial, Loading, Pill, Title } from "@/components/ui";
 import { useMoney, useMoneyActions } from "@/lib/api";
@@ -74,6 +75,8 @@ function OneCost({ trip, cost }: { trip: Trip; cost: Cost }) {
         {cost.shares.map((share) => (
           <Row
             key={share.memberId}
+            tripId={trip.id}
+            costId={cost.id}
             share={share}
             busy={setPaid.isPending}
             remindLink={remind(share.memberId)}
@@ -134,7 +137,7 @@ function OneCost({ trip, cost }: { trip: Trip; cost: Cost }) {
   );
 }
 
-function Row({ share, busy, remindLink, onPaid }: { share: Share; busy: boolean; remindLink: string; onPaid: (paid: boolean) => void }) {
+function Row({ tripId, costId, share, busy, remindLink, onPaid }: { tripId: string; costId: string; share: Share; busy: boolean; remindLink: string; onPaid: (paid: boolean) => void }) {
   const [undoing, setUndoing] = useState(false);
   const said = share.saidAt && new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "long" }).format(new Date(share.saidAt));
   return (
@@ -156,6 +159,7 @@ function Row({ share, busy, remindLink, onPaid }: { share: Share; busy: boolean;
           </>
         )}
       </div>
+      {share.screenshot && <Screenshot tripId={tripId} costId={costId} memberId={share.memberId} name={share.name} />}
       {share.status === "paid" && undoing && (
         <div className="grid grid-cols-2 gap-2.5">
           <Button

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { InvitePage } from "@/components/invite";
+import { Loading } from "@/components/ui";
 
 export const metadata: Metadata = {
   title: "You’re invited on a trip",
@@ -8,5 +10,10 @@ export const metadata: Metadata = {
 };
 
 export default async function Page({ params }: { params: Promise<{ token: string }> }) {
-  return <InvitePage token={(await params).token} />;
+  const { token } = await params;
+  return (
+    <Suspense fallback={<Loading />}>
+      <InvitePage token={token} />
+    </Suspense>
+  );
 }

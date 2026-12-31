@@ -3,6 +3,7 @@
 import { type AuthError, createClient } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { forgetSaved } from "./offline";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -23,8 +24,14 @@ export const usesPassword = supabase !== null;
 export const MIN_PASSWORD = 8;
 const DEV_KEY = "tripmate-dev-token";
 
+/** Supabase keeps the login here, and removes it only when the login has really ended. */
+const loginKey = url ? `sb-${new URL(url).hostname.split(".")[0]}-auth-token` : DEV_KEY;
+const hasLogin = () => localStorage.getItem(loginKey) !== null;
+
 export async function getToken(): Promise<string | null> {
   if (!supabase) return localStorage.getItem(DEV_KEY);
+  // Without internet the login can't be renewed. The phone answers with saved trips.
+  if (!navigator.onLine) return null;
   const { data } = await supabase.auth.getSession();
   return data.session?.access_token ?? null;
 }
@@ -67,7 +74,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setStatus(localStorage.getItem(DEV_KEY) ? "in" : "out");
       return;
     }
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => setStatus(session ? "in" : "out"));
+    if (hasLogin()) setStatus("in");
+    // No session but a kept login means it couldn't be renewed yet, such as without internet.
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => setStatus(session || hasLogin() ? "in" : "out"));
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -108,6 +117,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (supabase) await supabase.auth.signOut({ scope: "local" });
         else localStorage.removeItem(DEV_KEY);
         queries.clear(); // don't leave one person's trips on a shared phone
+        await forgetSaved();
         setResetting(false);
         setStatus("out");
       },

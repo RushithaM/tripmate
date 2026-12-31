@@ -28,7 +28,7 @@ export function Icon({ path, size = 22, weight = 2 }: { path: string; size?: num
     </svg>
   );
 }
-export const icons = { back: "M15 5l-7 7 7 7", pencil: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4", plus: "M12 5v14M5 12h14", check: "M5 12.5l4.5 4.5L19 7.5", next: "M9 5l7 7-7 7", pin: "M12 21c-4-5-6.5-8-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 13 16 16 12 21zM12 7.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", calendar: "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4", logout: "M14 4h5v16h-5M4 12h11M11 8l4 4-4 4", people: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.5 2.8-6 6.5-6s6.5 2.5 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.5c2.2.8 3.5 2.8 3.5 5.5" };
+export const icons = { upload: "M12 15V4M8 8l4-4 4 4M5 13v7h14v-7", file: "M6 3h8l4 4v14H6zM14 3v4h4", bed: "M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-8v5", train: "M8 3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM5 11h14M8 21l2-4M16 21l-2-4", back: "M15 5l-7 7 7 7", pencil: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4", plus: "M12 5v14M5 12h14", check: "M5 12.5l4.5 4.5L19 7.5", next: "M9 5l7 7-7 7", pin: "M12 21c-4-5-6.5-8-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 13 16 16 12 21zM12 7.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", calendar: "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4", logout: "M14 4h5v16h-5M4 12h11M11 8l4 4-4 4", people: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.5 2.8-6 6.5-6s6.5 2.5 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.5c2.2.8 3.5 2.8 3.5 5.5" };
 
 export function BackLink({ href, label = "Back" }: { href: string; label?: string }) {
   return (
