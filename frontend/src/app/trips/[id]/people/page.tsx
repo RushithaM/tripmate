@@ -4,7 +4,8 @@ import type { Member } from "@tripmate/shared";
 import { useParams } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { Guard } from "@/components/guard";
-import { BackLink, Button, ErrorNote, Heading, Loading, Title } from "@/components/ui";
+import { TripHeader } from "@/components/trip-header";
+import { BackLink, Button, ErrorNote, Heading, Loading } from "@/components/ui";
 import { usePeople, usePeopleActions, useTrip } from "@/lib/api";
 import { tripDates } from "@/lib/dates";
 
@@ -39,31 +40,23 @@ function People({ id }: { id: string }) {
   const approved = (reply: Member["reply"]) => people.members.filter((m) => m.approved && m.reply === reply);
   const maybe = approved("maybe");
   const no = people.members.filter((m) => m.reply === "no");
-  const total = trip.going + maybe.length;
 
   return (
-    <div className="flex flex-col gap-7 px-4 pt-6 pb-10">
-      <header className="flex flex-col gap-3 px-1">
-        <BackLink href={`/trips/${id}`} label="Back to the trip" />
-        <Title>People</Title>
-        <p className="text-muted">
-          {trip.going} going to {trip.place}
-          {total > trip.going && `, ${maybe.length} maybe`}
-        </p>
-      </header>
-
+    <div>
+      <TripHeader trip={trip} tab="people" />
+      <div className="flex flex-col gap-7 px-5 pt-6 pb-10">
       <ErrorNote error={actions.approve.error ?? actions.remove.error} />
 
       {asking.length > 0 && (
         <Group title="Asking to join">
           {asking.map((m) => (
-            <li key={m.id} className="flex flex-col gap-3 rounded-3xl bg-white p-4">
+            <li key={m.id} className="flex flex-col gap-3 rounded-2xl bg-white shadow-card p-4">
               <div className="flex items-center gap-3">
                 <Initial name={m.name} />
                 <Name name={m.name} note={m.reply === "in" ? "Says “I’m in”" : "Says “Maybe”"} />
               </div>
               <div className="grid grid-cols-2 gap-2.5">
-                <Button look="solid" disabled={actions.approve.isPending} aria-label={`Approve ${m.name}`} onClick={() => actions.approve.mutate(m.id)}>
+                <Button disabled={actions.approve.isPending} aria-label={`Approve ${m.name}`} onClick={() => actions.approve.mutate(m.id)}>
                   Approve
                 </Button>
                 <Button look="outline" disabled={actions.remove.isPending} aria-label={`Decline ${m.name}`} onClick={() => actions.remove.mutate(m.id)}>
@@ -76,7 +69,7 @@ function People({ id }: { id: string }) {
       )}
 
       <Group title="Going">
-        <li className="flex min-h-17 items-center gap-3 rounded-3xl bg-white px-4 py-2.5">
+        <li className="flex min-h-17 items-center gap-3 rounded-2xl bg-white shadow-card px-4 py-2.5">
           <Initial name="You" />
           <Name name="You" note="Organiser" />
         </li>
@@ -100,6 +93,7 @@ function People({ id }: { id: string }) {
       )}
 
       <ShareLink token={people.shareToken} text={`Join our trip to ${trip.place}${trip.startDate ? `, ${tripDates(trip)}` : ""}`} actions={actions} />
+      </div>
     </div>
   );
 }
@@ -107,16 +101,14 @@ function People({ id }: { id: string }) {
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3">
-      <div className="px-1">
-        <Heading>{title}</Heading>
-      </div>
+      <Heading>{title}</Heading>
       <ul className="flex flex-col gap-2.5">{children}</ul>
     </section>
   );
 }
 
 const Initial = ({ name }: { name: string }) => (
-  <span aria-hidden="true" className="display flex size-11 shrink-0 items-center justify-center rounded-full bg-pale text-lg text-brand">
+  <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-mint text-lg font-bold text-brand">
     {[...name][0]?.toUpperCase()}
   </span>
 );
@@ -131,7 +123,7 @@ const Name = ({ name, note }: { name: string; note?: string }) => (
 function Person({ member, actions }: { member: Member; actions: Actions }) {
   const [asking, setAsking] = useState(false);
   return (
-    <li className="flex flex-col gap-3 rounded-3xl bg-white px-4 py-2.5">
+    <li className="flex flex-col gap-3 rounded-2xl bg-white shadow-card px-4 py-2.5">
       <div className="flex min-h-12 items-center gap-3">
         <Initial name={member.name} />
         <Name name={member.name} />
@@ -183,15 +175,15 @@ function ShareLink({ token, text, actions }: { token: string | null; text: strin
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-[30px] bg-brand p-5 text-white">
+    <section className="flex flex-col gap-3 rounded-3xl bg-sand p-5">
       <Heading>Invite friends</Heading>
       {token ? (
         <>
-          <p className="text-pale">Send this link. Friends see the plan and say if they’re in, then you approve them. They don’t need an account.</p>
-          <p className="rounded-2xl bg-brand-dark px-4 py-3 text-sm break-all select-all">{url}</p>
+          <p className="text-[15px]">Send this link. Friends see the plan and say if they’re in, then you approve them. They don’t need an account.</p>
+          <p className="rounded-xl bg-white px-4 py-3 text-sm break-all select-all">{url}</p>
           <div className="grid grid-cols-2 gap-2.5">
             <Button onClick={send}>Share link</Button>
-            <Button look="outline" className="min-h-13.5 border-white!" onClick={copy}>
+            <Button look="outline" onClick={copy}>
               {copied ? "Copied" : "Copy link"}
             </Button>
           </div>
@@ -212,14 +204,14 @@ function ShareLink({ token, text, actions }: { token: string | null; text: strin
               </div>
             </div>
           ) : (
-            <button type="button" onClick={() => setCancelling(true)} className="min-h-11 cursor-pointer text-[15px] font-bold text-pale hover:text-white">
+            <button type="button" onClick={() => setCancelling(true)} className="min-h-11 cursor-pointer text-[15px] font-bold text-brand hover:text-brand-dark">
               Cancel this link
             </button>
           )}
         </>
       ) : (
         <>
-          <p className="text-pale">Make a link to send on WhatsApp. Nobody joins until you approve them.</p>
+          <p className="text-[15px]">Make a link to send on WhatsApp. Nobody joins until you approve them.</p>
           <ErrorNote error={share.error} />
           <Button disabled={share.isPending} onClick={() => share.mutate()}>
             Create invite link

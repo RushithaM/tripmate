@@ -4,12 +4,11 @@ import Link from "next/link";
 import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 
 const base =
-  "inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-base font-bold transition-colors disabled:opacity-60";
+  "inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-2xl px-5 text-[15px] font-bold transition-colors disabled:opacity-60";
 export const buttonStyles = {
-  main: `${base} min-h-13.5 bg-sun text-ink hover:bg-sun-dark`,
-  solid: `${base} bg-brand text-white hover:bg-brand-dark`,
-  outline: `${base} border-2 border-brand bg-white text-brand hover:bg-soft`,
-  danger: `${base} border-2 border-alert bg-white text-alert hover:bg-red-50`,
+  main: `${base} bg-brand text-white hover:bg-brand-dark`,
+  outline: `${base} border border-brand bg-white text-brand hover:bg-mint`,
+  danger: `${base} border border-alert bg-white text-alert hover:bg-red-50`,
   text: `${base} text-brand hover:text-brand-dark`,
 };
 
@@ -29,7 +28,7 @@ export function Icon({ path, size = 22, weight = 2 }: { path: string; size?: num
     </svg>
   );
 }
-export const icons = { back: "M15 5l-7 7 7 7", pencil: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4", plus: "M12 5v14M5 12h14", check: "M5 12.5l4.5 4.5L19 7.5", next: "M9 5l7 7-7 7", people: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.5 2.8-6 6.5-6s6.5 2.5 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.5c2.2.8 3.5 2.8 3.5 5.5" };
+export const icons = { back: "M15 5l-7 7 7 7", pencil: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4", plus: "M12 5v14M5 12h14", check: "M5 12.5l4.5 4.5L19 7.5", next: "M9 5l7 7-7 7", pin: "M12 21c-4-5-6.5-8-6.5-11.5a6.5 6.5 0 0 1 13 0C18.5 13 16 16 12 21zM12 7.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", calendar: "M5 6h14v14H5zM5 10h14M9 3v4M15 3v4", logout: "M14 4h5v16h-5M4 12h11M11 8l4 4-4 4", people: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.5 2.8-6 6.5-6s6.5 2.5 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.5c2.2.8 3.5 2.8 3.5 5.5" };
 
 export function BackLink({ href, label = "Back" }: { href: string; label?: string }) {
   return (
@@ -49,7 +48,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   );
 }
 export const inputStyles =
-  "h-13 w-full min-w-0 appearance-none rounded-2xl border-[1.5px] border-edge bg-white px-4 text-base placeholder:text-muted";
+  "h-13 w-full min-w-0 appearance-none rounded-2xl border border-edge bg-white px-4 text-base placeholder:text-muted";
 
 export function ErrorNote({ error, onRetry }: { error: Error | string | null | undefined; onRetry?: () => void }) {
   if (!error) return null;
@@ -80,9 +79,9 @@ export function Loading() {
 }
 
 export function Title({ children }: { children: ReactNode }) {
-  return <h1 className="display text-4xl leading-none break-words">{children}</h1>;
+  return <h1 className="text-[26px] leading-tight font-bold break-words">{children}</h1>;
 }
 
 export function Heading({ children }: { children: ReactNode }) {
-  return <h2 className="display min-w-0 text-[22px] leading-tight break-words">{children}</h2>;
+  return <h2 className="min-w-0 text-lg leading-snug font-bold break-words">{children}</h2>;
 }

@@ -1,28 +1,24 @@
 @import "tailwindcss";
-@import "@fontsource-variable/figtree";
-@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/plus-jakarta-sans";
 
 @theme {
-  --font-sans: "Figtree Variable", system-ui, sans-serif;
-  --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
-  --color-ink: #14231f;
-  --color-muted: #4c5d58;
-  --color-ground: #f3f6f2;
-  --color-soft: #e4ebe5;
-  --color-line: #d5ded8;
-  --color-edge: #7e918a;
-  --color-brand: #0b4a45;
-  --color-brand-dark: #062f2c;
-  --color-pale: #d3e5df;
-  --color-sun: #f7b538;
-  --color-sun-dark: #eaa31c;
-  --color-alert: #a32020;
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --color-ink: #1f2a2c;
+  --color-muted: #5b6668;
+  --color-ground: #faf8f5;
+  --color-soft: #f1eee9;
+  --color-line: #e6e1da;
+  --color-edge: #8a9395;
+  --color-brand: #14736b;
+  --color-brand-dark: #0d544e;
+  --color-mint: #dcefe7;
+  --color-sand: #f3e7d9;
+  --color-alert: #b3261e;
+  --shadow-card: 0 1px 2px rgb(31 42 44 / 0.05), 0 6px 20px rgb(31 42 44 / 0.06);
 }
 
-@utility display {
-  font-family: var(--font-display);
-  font-weight: 800;
-  letter-spacing: -0.02em;
+@utility scrim {
+  background: linear-gradient(to top, rgb(10 25 27 / 0.82), rgb(10 25 27 / 0.45) 45%, rgb(10 25 27 / 0) 85%);
 }
 
 body {
@@ -40,4 +36,15 @@ body {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* A picture's space is held while it loads, so nothing jumps, and then it fades in. */
+@keyframes waiting {
+  50% {
+    background-color: var(--color-line);
+  }
+}
+.photo-waiting {
+  background-color: var(--color-soft);
+  animation: waiting 1.6s ease-in-out infinite;
 }

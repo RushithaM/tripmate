@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Plan every trip in one place, and bring your friends along.",
     start_url: "/",
     display: "standalone",
-    background_color: "#f3f6f2",
-    theme_color: "#0b4a45",
+    background_color: "#faf8f5",
+    theme_color: "#14736b",
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icon-512.png", sizes: "512x512", type: "image/png" },

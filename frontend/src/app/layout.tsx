@@ -10,11 +10,15 @@ export const metadata: Metadata = {
   icons: { apple: "/icon-192.png", icon: "/icon-192.png" },
 };
 
-export const viewport: Viewport = { themeColor: "#0b4a45", viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#14736b", viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
+      <head>
+        {/* Photos come from here, so open the connection early. */}
+        <link rel="preconnect" href="https://thumb.wikimedia.org" />
+      </head>
       <body>
         <Providers>
           <main className="mx-auto min-h-dvh w-full max-w-xl pb-[env(safe-area-inset-bottom)]">{children}</main>

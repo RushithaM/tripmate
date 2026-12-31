@@ -77,6 +77,6 @@ export function kilometres(a: Point, b: Point): number {
   return 12_742 * Math.asin(Math.sqrt(h));
 }
 
-/** Maps, flags, logos and collages make poor pictures of a place. */
+/** Maps, flags, logos, collages and pictures from space make poor pictures of a place. */
 export const looksLikePhoto = (file: string) =>
-  /\.jpe?g$/i.test(file) && !/(^|[^a-z])(maps?|flag|logo|seal|emblem|coat of arms|locator|montage|collage)([^a-z]|$)/i.test(file.replace(/_/g, " "));
+  /\.jpe?g$/i.test(file) && !/(^|[^a-z])(maps?|flag|logo|seal|emblem|coat of arms|locator|montage|collage|satellite|view of earth)([^a-z]|$)/i.test(file.replace(/_/g, " "));

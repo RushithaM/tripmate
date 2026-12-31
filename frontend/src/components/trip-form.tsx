@@ -63,7 +63,7 @@ export function TripForm({
           {covers.map((option) => (
             <label key={option} className="cursor-pointer text-center text-[13px]">
               <input type="radio" name="cover" value={option} checked={cover === option} onChange={() => setCover(option)} className="peer sr-only" />
-              <Picture photo={null} art={artOfCover(option)} className="mb-1 aspect-square w-full rounded-2xl outline-brand peer-checked:outline-3 peer-checked:outline-offset-2 peer-focus-visible:outline-3" />
+              <Picture photo={null} art={artOfCover(option)} className="mb-1 aspect-square w-full rounded-xl outline-brand peer-checked:outline-3 peer-checked:outline-offset-2 peer-focus-visible:outline-3" />
               <span className="peer-checked:font-bold peer-focus-visible:underline">{coverNames[option]}</span>
             </label>
           ))}

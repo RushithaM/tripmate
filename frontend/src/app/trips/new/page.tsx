@@ -21,7 +21,7 @@ function NewTrip() {
     <div className="flex flex-col gap-5 px-5 pt-6 pb-10">
       <BackLink href="/" label="Back to my trips" />
       <Title>Add a trip</Title>
-      <div className="rounded-3xl border-2 border-brand bg-white p-4">
+      <div className="rounded-2xl border border-brand bg-mint p-4">
         <h2 className="font-bold">Start blank</h2>
         <p className="text-sm text-muted">Just a place and dates</p>
       </div>

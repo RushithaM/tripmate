@@ -39,11 +39,11 @@ export function StopForm({
   }
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-4 rounded-3xl bg-white p-4">
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4 rounded-2xl bg-white p-4 shadow-card">
       <Field label="Place or activity">
         <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Fort Aguada" className={inputStyles} />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-[1.3fr_1fr] gap-3">
         <Field label="Time (optional)">
           <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={inputStyles} />
         </Field>

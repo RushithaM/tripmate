@@ -3,8 +3,9 @@
 import { dateOfDay, type Invite, joinInput, type Reply } from "@tripmate/shared";
 import { useState } from "react";
 import { useInvite } from "@/lib/api";
-import { clock, longDay, tripDates, weekday } from "@/lib/dates";
-import { artOfCover, artOfPlace, PhotoCredits, Picture } from "./picture";
+import { clock, longDay, weekday } from "@/lib/dates";
+import { artOfPlace, PhotoCredits, photoOfPlace, Picture } from "./picture";
+import { TripHero } from "./trip-header";
 import { Button, ErrorNote, Field, Heading, inputStyles, Loading } from "./ui";
 
 /** What a friend sees from a share link. */
@@ -24,16 +25,17 @@ export function InvitePage({ token }: { token: string }) {
   const approved = !!me?.approved;
   return (
     <div className="flex min-h-dvh flex-col">
-      <Picture photo={trip.photo} art={artOfCover(trip.cover)} className="h-72.5 w-full object-[50%_45%]" />
-      <div className="relative -mt-8 flex flex-1 flex-col gap-5 rounded-t-[32px] bg-ground px-4 pt-7 pb-8">
-        <header className="flex flex-col gap-1.5 px-1">
-          <h1 className="display text-[34px] leading-none break-words">{approved ? trip.place : `You’re invited to ${trip.place}`}</h1>
-          <p className="text-muted">
-            {tripDates(trip)}, {trip.going} going
+      <TripHero
+        trip={trip}
+        title={approved ? undefined : `You’re invited to ${trip.place}`}
+        className="h-84"
+        note={
+          <p className="mt-1.5 text-sm font-medium">
+            Planned by {trip.organiser}, {trip.going} going
           </p>
-          <p className="text-muted">Planned by {trip.organiser}</p>
-        </header>
-
+        }
+      />
+      <div className="flex flex-1 flex-col gap-5 px-5 pt-6 pb-8">
         {approved ? (
           <>
             <Answer trip={trip} answer={answer} />
@@ -47,10 +49,10 @@ export function InvitePage({ token }: { token: string }) {
           <>
             <Summary trip={trip} />
             <Answer trip={trip} answer={answer} />
-            <p className="px-1 text-center text-sm text-muted">No app or login needed. Times and names stay hidden until {trip.organiser} approves you.</p>
+            <p className="text-center text-sm text-muted">No app or login needed. Times and names stay hidden until {trip.organiser} approves you.</p>
           </>
         )}
-        <PhotoCredits items={[{ name: trip.place, photo: trip.photo }, ...trip.stops]} />
+        <PhotoCredits items={[{ name: trip.place, photo: trip.photo }, ...(approved ? trip.stops.map((s) => ({ name: s.name, photo: photoOfPlace(s, trip.photo) })) : [])]} />
       </div>
     </div>
   );
@@ -81,7 +83,7 @@ function Answer({ trip, answer }: { trip: Invite; answer: ReturnType<typeof useI
       no: "You said you can’t come",
     }[me.reply];
     return (
-      <section role="status" className="flex flex-col gap-1 rounded-3xl bg-pale p-5">
+      <section role="status" className="flex flex-col gap-1 rounded-2xl bg-mint p-5">
         <p className="text-lg font-bold">
           {status}, {me.name}
         </p>
@@ -94,7 +96,7 @@ function Answer({ trip, answer }: { trip: Invite; answer: ReturnType<typeof useI
   }
 
   return (
-    <section aria-label="Your answer" className="flex flex-col gap-3.5 rounded-3xl bg-white p-4">
+    <section aria-label="Your answer" className="flex flex-col gap-3.5 rounded-2xl bg-white shadow-card p-4">
       {!me?.approved && (
         <Field label="Your name">
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="given-name" placeholder="Name your friends know" className={inputStyles} />
@@ -103,7 +105,7 @@ function Answer({ trip, answer }: { trip: Invite; answer: ReturnType<typeof useI
       <ErrorNote error={problem ?? answer.error} />
       <div className="grid grid-cols-3 gap-2">
         {options.map(({ reply: value, label }) => (
-          <Button key={value} look={value === "in" ? "main" : "outline"} className="min-h-13.5 px-2!" disabled={answer.isPending} onClick={() => reply(value)}>
+          <Button key={value} look={value === "in" ? "main" : "outline"} className="px-2!" disabled={answer.isPending} onClick={() => reply(value)}>
             {label}
           </Button>
         ))}
@@ -122,7 +124,7 @@ const byDay = (trip: Invite) =>
 function Summary({ trip }: { trip: Invite }) {
   if (!trip.startDate || trip.stops.length === 0) return null;
   return (
-    <dl className="flex flex-col gap-3 rounded-3xl bg-white p-5">
+    <dl className="flex flex-col gap-3 rounded-2xl bg-white shadow-card p-5">
       {byDay(trip).map(({ day, date, stops }) => (
         <div key={day} className="flex gap-3">
           <dt className="w-10 shrink-0 font-bold text-brand">{weekday(date)}</dt>
@@ -134,15 +136,15 @@ function Summary({ trip }: { trip: Invite }) {
 }
 
 function FullPlan({ trip }: { trip: Invite }) {
-  if (!trip.startDate || trip.stops.length === 0) return <p className="px-1 text-muted">The plan isn’t ready yet. Check back here later.</p>;
+  if (!trip.startDate || trip.stops.length === 0) return <p className="text-muted">The plan isn’t ready yet. Check back here later.</p>;
   return byDay(trip).map(({ day, date, stops }) => (
     <section key={day} className="flex flex-col gap-3">
-      <div className="px-1">
+      <div className="">
         <Heading>{longDay(date)}</Heading>
       </div>
       {stops.map((stop) => (
-        <article key={stop.id} className="flex items-center gap-3.5 rounded-3xl bg-white p-2.5">
-          <Picture photo={stop.photo} art={artOfPlace(stop.name)} small className="size-20 shrink-0 rounded-2xl" />
+        <article key={stop.id} className="flex items-center gap-3.5 rounded-2xl bg-white shadow-card p-2.5">
+          <Picture photo={photoOfPlace(stop, trip.photo)} art={artOfPlace(stop.name)} small className="size-19 rounded-xl" />
           <div className="min-w-0 flex-1">
             <p className="text-[15px] font-semibold text-brand">{stop.time ? clock(stop.time) : "Any time"}</p>
             <h3 className="text-[17px] leading-tight font-bold break-words">{stop.name}</h3>

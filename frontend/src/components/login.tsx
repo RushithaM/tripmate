@@ -2,7 +2,8 @@
 
 import { type FormEvent, type ReactNode, useState } from "react";
 import { brokenLink, MIN_PASSWORD, usesPassword, useSession } from "@/lib/session";
-import { Picture } from "./picture";
+import { welcomePhoto } from "@/lib/general-photos";
+import { PhotoCredits, Picture } from "./picture";
 import { Button, ErrorNote, Field, inputStyles } from "./ui";
 
 type View = "login" | "signup" | "forgot" | "dev";
@@ -113,29 +114,25 @@ export function NewPassword() {
   );
 }
 
-const arches = [
-  { art: "goa", look: "h-[65%] object-[22%_50%]" },
-  { art: "jaipur", look: "h-[84%] object-center" },
-  { art: "munnar", look: "h-[74%] object-[72%_50%]" },
-  { art: "ladakh", look: "h-[58%] object-center" },
-];
-
 function Screen({ title, intro, onSubmit, children }: { title: string; intro: string | null; onSubmit: (event: FormEvent) => void; children: ReactNode }) {
   return (
     <form onSubmit={onSubmit} className="flex min-h-dvh flex-col">
-      <div aria-hidden="true" className="flex h-[min(42dvh,356px)] shrink-0 items-end gap-2.5 bg-brand px-4 pt-[env(safe-area-inset-top)]">
-        {arches.map(({ art, look }) => (
-          <Picture key={art} photo={null} art={`/art/${art}.svg`} className={`w-0 min-w-0 flex-1 rounded-t-full ${look}`} />
-        ))}
-      </div>
-      <div className="flex flex-1 flex-col gap-3.5 px-6 pt-6 pb-8">
-        <p className="flex items-center gap-2.5">
-          <img src="/icon.svg" alt="" className="size-9 rounded-[10px]" />
-          <span className="display text-xl">Tripmate</span>
-        </p>
-        <h1 className="display text-[33px] leading-[1.05] whitespace-pre-line">{title}</h1>
+      <header className="relative h-[min(48dvh,420px)] shrink-0 text-white">
+        <Picture photo={welcomePhoto} art="/art/goa.svg" first className="size-full" />
+        <div className="scrim absolute inset-0 flex flex-col justify-end gap-3 px-6 pb-13">
+          <p className="flex items-center gap-2.5">
+            <img src="/icon.svg" alt="" className="size-9 rounded-[10px]" />
+            <span className="text-lg font-bold">Tripmate</span>
+          </p>
+          <h1 className="text-[32px] leading-[1.15] font-bold whitespace-pre-line">{title}</h1>
+        </div>
+      </header>
+      <div className="relative -mt-7 flex flex-1 flex-col gap-3.5 rounded-t-[28px] bg-ground px-6 pt-7 pb-8">
         {intro && <p className="text-muted">{intro}</p>}
         <div className="flex flex-col gap-3.5 pt-1">{children}</div>
+        <div className="mt-auto">
+          <PhotoCredits items={[{ name: "Sunset", photo: welcomePhoto }]} />
+        </div>
       </div>
     </form>
   );
