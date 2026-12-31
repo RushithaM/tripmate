@@ -1,8 +1,10 @@
 "use client";
 
-import type { Stop, StopInput, StopPatch, Trip, TripDetail, TripInput } from "@tripmate/shared";
+import type { Invite, JoinInput, People, Photo, PhotoInput, Stop, StopInput, StopPatch, Trip, TripDetail, TripInput } from "@tripmate/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { getToken, useSession } from "./session";
+import { lookUpPhotos } from "./wikipedia";
 
 export class ApiError extends Error {
   constructor(
@@ -111,4 +113,99 @@ export function useStops(tripId: string) {
   });
 
   return { add, update, remove };
+}
+
+const savePhoto = (tripId: string, stopId: string | null, input: PhotoInput) =>
+  request<void>("PUT", `/trips/${tripId}${stopId ? `/stops/${stopId}` : ""}/photo`, input);
+
+export function useRemovePhoto(tripId: string, stopId: string | null) {
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => savePhoto(tripId, stopId, { name, photo: null }),
+    onSuccess: () =>
+      Promise.all([
+        queries.invalidateQueries({ queryKey: ["trips"] }),
+        queries.invalidateQueries({ queryKey: tripKey(tripId) }),
+      ]),
+  });
+}
+
+// One search at a time. After a failure, wait for the next visit instead of asking again and again.
+let searching = false;
+let searchFailed = false;
+
+/** Finds photos for places that were never looked up, and saves them so nobody looks twice. */
+export function useFindPhotos(trips: (Trip & { stops?: Stop[] })[] | undefined) {
+  const queries = useQueryClient();
+  useEffect(() => {
+    const todo = trips?.filter((t) => !t.photoChecked || t.stops?.some((s) => !s.photoChecked)) ?? [];
+    if (searching || searchFailed || todo.length === 0) return;
+    searching = true;
+    void (async () => {
+      try {
+        for (const trip of todo) {
+          const stops = trip.stops?.filter((s) => !s.photoChecked) ?? [];
+          const found = await lookUpPhotos(trip.place, stops.map((s) => s.name));
+          const save = (stopId: string | null, name: string, photo: Photo | null) => savePhoto(trip.id, stopId, { name, photo });
+          await Promise.all([
+            trip.photoChecked ? undefined : save(null, trip.place, found.cover),
+            ...stops.map((s, i) => save(s.id, s.name, found.stops[i] ?? null)),
+          ]);
+        }
+      } catch (error) {
+        searchFailed = true;
+        console.warn("Couldn't look for photos", error);
+      } finally {
+        searching = false;
+        // Also starts the next search, if a place was added meanwhile.
+        await Promise.all([
+          queries.invalidateQueries({ queryKey: ["trips"] }),
+          queries.invalidateQueries({ queryKey: ["trip"] }),
+        ]);
+      }
+    })();
+  }, [trips, queries]);
+}
+
+const peopleKey = (tripId: string) => ["people", tripId] as const;
+
+export function usePeople(tripId: string) {
+  const { status } = useSession();
+  return useQuery({
+    queryKey: peopleKey(tripId),
+    queryFn: () => request<People>("GET", `/trips/${encodeURIComponent(tripId)}/people`),
+    enabled: status === "in",
+  });
+}
+
+export function usePeopleActions(tripId: string) {
+  const queries = useQueryClient();
+  const action = <T>(mutationFn: (value: T) => Promise<unknown>) => ({
+    mutationFn,
+    onSuccess: () =>
+      Promise.all([
+        queries.invalidateQueries({ queryKey: peopleKey(tripId) }),
+        queries.invalidateQueries({ queryKey: tripKey(tripId) }),
+        queries.invalidateQueries({ queryKey: ["trips"] }),
+      ]),
+  });
+  return {
+    share: useMutation(action<void>(() => request("POST", `/trips/${tripId}/share`))),
+    cancelLink: useMutation(action<void>(() => request("DELETE", `/trips/${tripId}/share`))),
+    approve: useMutation(action<string>((id) => request("POST", `/trips/${tripId}/members/${id}/approve`))),
+    remove: useMutation(action<string>((id) => request("DELETE", `/trips/${tripId}/members/${id}`))),
+  };
+}
+
+/** A friend's view of the trip. No login: a cookie remembers them. */
+export function useInvite(token: string) {
+  const queries = useQueryClient();
+  const queryKey = ["invite", token];
+  const path = `/join/${encodeURIComponent(token)}`;
+  const invite = useQuery({ queryKey, queryFn: () => request<Invite>("GET", path) });
+  const answer = useMutation({
+    mutationFn: (input: JoinInput) => request<void>("PUT", path, input),
+    onSuccess: () => queries.invalidateQueries({ queryKey }),
+  });
+  return { invite, answer };
 }

@@ -2,9 +2,11 @@
 
 import { type Stop, type StopInput, stopInput } from "@tripmate/shared";
 import { type FormEvent, useState } from "react";
+import { EditPhoto } from "./picture";
 import { Button, ErrorNote, Field, inputStyles } from "./ui";
 
 export function StopForm({
+  tripId,
   stop,
   day,
   dayLabels,
@@ -14,6 +16,7 @@ export function StopForm({
   onCancel,
   onDelete,
 }: {
+  tripId: string;
   stop?: Stop;
   day: number;
   dayLabels: string[];
@@ -36,7 +39,7 @@ export function StopForm({
   }
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-4 rounded-2xl border border-edge p-4">
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4 rounded-3xl bg-white p-4">
       <Field label="Place or activity">
         <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Fort Aguada" className={inputStyles} />
       </Field>
@@ -54,6 +57,7 @@ export function StopForm({
           </select>
         </Field>
       </div>
+      {stop && <EditPhoto tripId={tripId} stopId={stop.id} name={stop.name} photo={stop.photo} />}
       <ErrorNote error={problem ?? error} />
       <div className="grid grid-cols-2 gap-3">
         <Button type="submit" disabled={busy}>

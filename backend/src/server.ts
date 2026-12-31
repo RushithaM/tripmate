@@ -13,7 +13,12 @@ const auth = config.SUPABASE_URL ? supabaseAuth(config.SUPABASE_URL) : devAuth()
 const app = await buildApp({
   db,
   auth,
-  logger: { redact: ["req.headers.authorization", "req.headers.cookie"] },
+  logger: {
+    // A share link opens the trip, so keep it out of the logs.
+    serializers: {
+      req: (req) => ({ method: req.method, url: req.url.replace(/^\/join\/[^/?]+/, "/join/…") }),
+    },
+  },
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

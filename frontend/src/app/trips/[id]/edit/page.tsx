@@ -4,7 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Guard } from "@/components/guard";
 import { TripForm } from "@/components/trip-form";
-import { BackLink, Button, ErrorNote, Loading } from "@/components/ui";
+import { BackLink, Button, ErrorNote, Loading, Title } from "@/components/ui";
 import { useDeleteTrip, useSaveTrip, useTrip } from "@/lib/api";
 
 export default function EditTripPage() {
@@ -28,7 +28,7 @@ function EditTrip({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-5 px-5 pt-6 pb-10">
       <BackLink href={`/trips/${id}`} label="Back to the trip" />
-      <h1 className="text-[28px] font-bold tracking-tight">Edit trip</h1>
+      <Title>Edit trip</Title>
       <TripForm
         trip={trip}
         submitLabel="Save changes"

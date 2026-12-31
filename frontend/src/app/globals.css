@@ -1,20 +1,32 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
+@import "@fontsource-variable/figtree";
+@import "@fontsource-variable/bricolage-grotesque";
 
 @theme {
-  --font-sans: "Inter Variable", system-ui, sans-serif;
-  --color-ink: #16232b;
-  --color-muted: #4f5e66;
-  --color-line: #d3dadd;
-  --color-edge: #87949b;
-  --color-soft: #edf1f2;
-  --color-brand: #0b5f6b;
-  --color-brand-dark: #074550;
+  --font-sans: "Figtree Variable", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --color-ink: #14231f;
+  --color-muted: #4c5d58;
+  --color-ground: #f3f6f2;
+  --color-soft: #e4ebe5;
+  --color-line: #d5ded8;
+  --color-edge: #7e918a;
+  --color-brand: #0b4a45;
+  --color-brand-dark: #062f2c;
+  --color-pale: #d3e5df;
+  --color-sun: #f7b538;
+  --color-sun-dark: #eaa31c;
   --color-alert: #a32020;
 }
 
+@utility display {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
 body {
-  background: #ffffff;
+  background: var(--color-ground);
   color: var(--color-ink);
 }
 

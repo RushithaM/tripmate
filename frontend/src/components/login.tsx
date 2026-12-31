@@ -2,15 +2,16 @@
 
 import { type FormEvent, type ReactNode, useState } from "react";
 import { brokenLink, MIN_PASSWORD, usesPassword, useSession } from "@/lib/session";
-import { Button, CoverImage, ErrorNote, Field, inputStyles } from "./ui";
+import { Picture } from "./picture";
+import { Button, ErrorNote, Field, inputStyles } from "./ui";
 
 type View = "login" | "signup" | "forgot" | "dev";
 
-const words: Record<View, { title: string; intro: string; submit: string }> = {
-  login: { title: "Every trip, in one place", intro: "Plan ahead, day by day, and tick off places as you go.", submit: "Log in" },
+const words: Record<View, { title: string; intro: string | null; submit: string }> = {
+  login: { title: "Every trip,\nin one place", intro: null, submit: "Log in" },
   signup: { title: "Create your account", intro: "Your trips are private to you.", submit: "Create account" },
   forgot: { title: "Reset your password", intro: "We’ll email you a link to choose a new one.", submit: "Send link" },
-  dev: { title: "Every trip, in one place", intro: "Plan ahead, day by day, and tick off places as you go.", submit: "Continue" },
+  dev: { title: "Every trip,\nin one place", intro: null, submit: "Continue" },
 };
 
 /** Runs a form's action once at a time, and keeps its error. */
@@ -66,7 +67,7 @@ export function Login() {
     <Screen {...words[view]} onSubmit={form.onSubmit}>
       <ErrorNote error={form.error ?? (brokenLink && view === "login" && !notice ? "That email link has expired or was already used. Log in, or ask for a new link." : null)} />
       {notice && (
-        <p role="status" className="rounded-xl bg-soft p-4 text-[15px]">
+        <p role="status" className="rounded-2xl bg-soft p-4 text-[15px]">
           {notice}
         </p>
       )}
@@ -85,7 +86,7 @@ export function Login() {
         {form.busy ? "One moment…" : words[view].submit}
       </Button>
       {view === "login" && (
-        <div className="grid grid-cols-2 gap-3">
+        <div className="flex justify-between">
           <TextButton onClick={() => go("signup")}>Create account</TextButton>
           <TextButton onClick={() => go("forgot")}>Forgot password?</TextButton>
         </div>
@@ -112,15 +113,29 @@ export function NewPassword() {
   );
 }
 
-function Screen({ title, intro, onSubmit, children }: { title: string; intro: string; onSubmit: (event: FormEvent) => void; children: ReactNode }) {
+const arches = [
+  { art: "goa", look: "h-[65%] object-[22%_50%]" },
+  { art: "jaipur", look: "h-[84%] object-center" },
+  { art: "munnar", look: "h-[74%] object-[72%_50%]" },
+  { art: "ladakh", look: "h-[58%] object-center" },
+];
+
+function Screen({ title, intro, onSubmit, children }: { title: string; intro: string | null; onSubmit: (event: FormEvent) => void; children: ReactNode }) {
   return (
     <form onSubmit={onSubmit} className="flex min-h-dvh flex-col">
-      <CoverImage cover="mountains" className="h-[28dvh]" />
-      <div className="flex flex-1 flex-col gap-3 px-6 pt-7 pb-8">
-        <p className="text-[15px] font-bold">Tripmate</p>
-        <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
-        <p className="leading-relaxed text-muted">{intro}</p>
-        <div className="mt-auto flex flex-col gap-4 pt-6">{children}</div>
+      <div aria-hidden="true" className="flex h-[min(42dvh,356px)] shrink-0 items-end gap-2.5 bg-brand px-4 pt-[env(safe-area-inset-top)]">
+        {arches.map(({ art, look }) => (
+          <Picture key={art} photo={null} art={`/art/${art}.svg`} className={`w-0 min-w-0 flex-1 rounded-t-full ${look}`} />
+        ))}
+      </div>
+      <div className="flex flex-1 flex-col gap-3.5 px-6 pt-6 pb-8">
+        <p className="flex items-center gap-2.5">
+          <img src="/icon.svg" alt="" className="size-9 rounded-[10px]" />
+          <span className="display text-xl">Tripmate</span>
+        </p>
+        <h1 className="display text-[33px] leading-[1.05] whitespace-pre-line">{title}</h1>
+        {intro && <p className="text-muted">{intro}</p>}
+        <div className="flex flex-col gap-3.5 pt-1">{children}</div>
       </div>
     </form>
   );
@@ -145,7 +160,7 @@ function PasswordField({ isNew, value, onChange }: { isNew: boolean; value: stri
 
 function TextButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="min-h-11 rounded-full text-[15px] font-semibold text-brand hover:text-brand-dark">
+    <button type="button" onClick={onClick} className="min-h-11 cursor-pointer text-[15px] font-bold text-brand hover:text-brand-dark">
       {children}
     </button>
   );

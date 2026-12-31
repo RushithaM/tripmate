@@ -8,6 +8,13 @@
       "when": 1798703329718,
       "tag": "0000_hard_ultron",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798709809955,
+      "tag": "0001_friends_and_photos",
+      "breakpoints": true
     }
   ]
 }

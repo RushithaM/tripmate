@@ -2,7 +2,8 @@
 
 import { covers, type Trip, type TripInput, tripInput } from "@tripmate/shared";
 import { type FormEvent, useState } from "react";
-import { Button, CoverImage, coverNames, ErrorNote, Field, inputStyles } from "./ui";
+import { artOfCover, coverNames, EditPhoto, Picture } from "./picture";
+import { Button, ErrorNote, Field, inputStyles } from "./ui";
 
 export function TripForm({
   trip,
@@ -54,15 +55,16 @@ export function TripForm({
         </div>
         <p className="text-sm text-muted">Not sure when? Leave both empty to save it as an idea.</p>
       </div>
+      {trip && <EditPhoto tripId={trip.id} stopId={null} name={trip.place} photo={trip.photo} />}
       <fieldset>
-        <legend className="mb-2 text-[15px] font-semibold">Cover picture</legend>
+        <legend className="text-[15px] font-semibold">Drawing</legend>
+        <p className="mt-0.5 mb-2.5 text-sm text-muted">We look for a real photo of the place. This shows if there isn’t one.</p>
         <div className="grid grid-cols-5 gap-2">
           {covers.map((option) => (
             <label key={option} className="cursor-pointer text-center text-[13px]">
               <input type="radio" name="cover" value={option} checked={cover === option} onChange={() => setCover(option)} className="peer sr-only" />
-              <CoverImage cover={option} className="mb-1 h-14 rounded-xl border-[3px] border-transparent peer-checked:hidden" />
-              <CoverImage cover={option} className="mb-1 hidden h-14 rounded-xl border-[3px] border-brand peer-checked:block" />
-              <span className="peer-checked:font-semibold peer-focus-visible:underline">{coverNames[option]}</span>
+              <Picture photo={null} art={artOfCover(option)} className="mb-1 aspect-square w-full rounded-2xl outline-brand peer-checked:outline-3 peer-checked:outline-offset-2 peer-focus-visible:outline-3" />
+              <span className="peer-checked:font-bold peer-focus-visible:underline">{coverNames[option]}</span>
             </label>
           ))}
         </div>

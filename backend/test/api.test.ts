@@ -1,4 +1,4 @@
-import type { TripDetail, TripInput } from "@tripmate/shared";
+import type { People, TripDetail, TripInput } from "@tripmate/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app";
 import { devAuth } from "../src/auth";
@@ -145,5 +145,162 @@ describe("daily plan", () => {
     const res = await call("PUT", `/trips/${id}`, asha, short);
     expect(res.statusCode).toBe(409);
     expect(res.json().message).toContain("day 4");
+  });
+});
+
+const aPhoto = {
+  url: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Fort.jpg/960px-Fort.jpg",
+  page: "https://commons.wikimedia.org/wiki/File:Fort.jpg",
+  author: "A. Photographer",
+  license: "CC BY-SA 4.0",
+  licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+};
+
+describe("photos", () => {
+  it("keeps a photo with its credit, and drops it when the place is renamed", async () => {
+    const id = await newTrip();
+    const fort = { name: "Fort Aguada", day: 1, time: null };
+    const stopId = (await call("POST", `/trips/${id}/stops`, asha, fort)).json().id;
+    const read = async () => (await call("GET", `/trips/${id}`, asha)).json() as TripDetail;
+    expect((await read()).stops[0]).toMatchObject({ photo: null, photoChecked: false });
+
+    await call("PUT", `/trips/${id}/photo`, asha, { name: "Goa", photo: aPhoto });
+    await call("PUT", `/trips/${id}/stops/${stopId}/photo`, asha, { name: "Fort Aguada", photo: aPhoto });
+    await call("PATCH", `/trips/${id}/stops/${stopId}`, asha, { ...fort, time: "10:00" });
+    await call("PUT", `/trips/${id}`, asha, { ...goa, cover: "hills" });
+    expect(await read()).toMatchObject({ photo: aPhoto, stops: [{ photo: aPhoto, photoChecked: true }] });
+
+    await call("PATCH", `/trips/${id}/stops/${stopId}`, asha, { name: "Old Goa" });
+    await call("PUT", `/trips/${id}`, asha, { ...goa, place: "Hampi" });
+    // A slow answer for the old name must not land on the new place.
+    await call("PUT", `/trips/${id}/stops/${stopId}/photo`, asha, { name: "Fort Aguada", photo: aPhoto });
+    expect(await read()).toMatchObject({ photo: null, photoChecked: false, stops: [{ photo: null, photoChecked: false }] });
+  });
+
+  it("refuses pictures from anywhere else, and other people's trips", async () => {
+    const id = await newTrip();
+    const bad = { ...aPhoto, url: "https://example.com/x.jpg" };
+    expect((await call("PUT", `/trips/${id}/photo`, asha, { name: "Goa", photo: bad })).statusCode).toBe(400);
+    expect((await call("PUT", `/trips/${id}/photo`, ravi, { name: "Goa", photo: aPhoto })).statusCode).toBe(404);
+  });
+});
+
+describe("friends", () => {
+  type Friend = { cookie?: string };
+  const friendCall = async (friend: Friend, method: "GET" | "PUT", token: string, body?: object) => {
+    const res = await app.inject({
+      method,
+      url: `/join/${token}`,
+      headers: friend.cookie ? { cookie: `other=1; ${friend.cookie}` } : {},
+      ...(body ? { payload: body } : {}),
+    });
+    const set = res.headers["set-cookie"];
+    if (typeof set === "string") friend.cookie = set.split(";")[0]!;
+    return res;
+  };
+  const share = async (id: string) =>
+    (await call("POST", `/trips/${id}/share`, asha)).json().shareToken as string;
+  const peopleOf = async (id: string) => (await call("GET", `/trips/${id}/people`, asha)).json() as People;
+
+  it("lets a friend join by link, and shows times and names only after approval", async () => {
+    const id = await newTrip();
+    await call("POST", `/trips/${id}/stops`, asha, { name: "Fort", day: 1, time: "10:00" });
+    const token = await share(id);
+    expect(token).toHaveLength(32);
+    expect(await share(id)).toBe(token); // the same link until it is cancelled
+
+    const neha: Friend = {};
+    expect((await friendCall(neha, "GET", token)).json()).toMatchObject({
+      place: "Goa",
+      organiser: "Asha",
+      going: 1,
+      me: null,
+      friends: [],
+      stops: [{ name: "Fort", time: null }],
+    });
+    const joined = await friendCall(neha, "PUT", token, { name: "Neha", reply: "in" });
+    expect(joined.statusCode).toBe(204);
+    expect(joined.headers["set-cookie"]).toContain("HttpOnly; SameSite=Lax");
+    expect((await friendCall(neha, "GET", token)).json()).toMatchObject({
+      going: 1,
+      me: { name: "Neha", reply: "in", approved: false },
+      stops: [{ time: null }],
+    });
+    expect((await call("GET", `/trips/${id}`, asha)).json()).toMatchObject({ going: 1, asking: 1 });
+
+    const [member] = (await peopleOf(id)).members;
+    await call("POST", `/trips/${id}/members/${member!.id}/approve`, asha);
+    // An approved friend keeps the approved name.
+    await friendCall(neha, "PUT", token, { name: "Someone else", reply: "in" });
+    expect((await friendCall(neha, "GET", token)).json()).toMatchObject({
+      going: 2,
+      friends: ["Neha"],
+      me: { name: "Neha", approved: true },
+      stops: [{ time: "10:00" }],
+    });
+    const listed = (await call("GET", "/trips", asha)).json().find((t: { id: string }) => t.id === id);
+    expect(listed).toMatchObject({ going: 2, asking: 0 });
+  });
+
+  it("counts only yes answers, and changing an answer doesn't add a person", async () => {
+    const id = await newTrip();
+    const token = await share(id);
+    const friend: Friend = {};
+    for (const reply of ["maybe", "in", "no"]) await friendCall(friend, "PUT", token, { name: "Karan", reply });
+    const { members } = await peopleOf(id);
+    expect(members).toMatchObject([{ name: "Karan", reply: "no" }]);
+    expect((await call("GET", `/trips/${id}`, asha)).json()).toMatchObject({ going: 1, asking: 0 });
+    await call("POST", `/trips/${id}/members/${members[0]!.id}/approve`, asha);
+    expect((await call("GET", `/trips/${id}`, asha)).json().going).toBe(1);
+  });
+
+  it("closes a cancelled link to everyone except approved friends", async () => {
+    const id = await newTrip();
+    const token = await share(id);
+    const [yes, waiting, stranger]: Friend[] = [{}, {}, {}];
+    await friendCall(yes!, "PUT", token, { name: "Yes", reply: "in" });
+    await friendCall(waiting!, "PUT", token, { name: "Waiting", reply: "in" });
+    const approved = (await peopleOf(id)).members[0]!;
+    await call("POST", `/trips/${id}/members/${approved.id}/approve`, asha);
+    expect((await call("DELETE", `/trips/${id}/share`, asha)).statusCode).toBe(204);
+
+    expect((await friendCall(yes!, "GET", token)).statusCode).toBe(200);
+    expect((await friendCall(waiting!, "GET", token)).statusCode).toBe(404);
+    expect((await friendCall(stranger!, "PUT", token, { name: "X", reply: "in" })).statusCode).toBe(404);
+    expect((await peopleOf(id)).shareToken).toBeNull();
+    const fresh = await share(id);
+    expect(fresh).not.toBe(token);
+
+    // Removing a friend shuts them out too.
+    await call("DELETE", `/trips/${id}/members/${approved.id}`, asha);
+    expect((await friendCall(yes!, "GET", token)).statusCode).toBe(404);
+  });
+
+  it("keeps a friend's access to the trip they joined", async () => {
+    const [a, b] = [await newTrip(), await newTrip()];
+    const friend: Friend = {};
+    await friendCall(friend, "PUT", await share(a), { name: "Neha", reply: "in" });
+    await call("POST", `/trips/${a}/members/${(await peopleOf(a)).members[0]!.id}/approve`, asha);
+    expect((await friendCall(friend, "GET", await share(b))).json().me).toBeNull();
+    expect((await friendCall(friend, "GET", "made-up")).statusCode).toBe(404);
+  });
+
+  it("lets only the organiser share, approve and remove", async () => {
+    const id = await newTrip();
+    const token = await share(id);
+    await friendCall({}, "PUT", token, { name: "Neha", reply: "in" });
+    const member = (await peopleOf(id)).members[0]!.id;
+    const own = await newTrip(ravi);
+    const attempts = await Promise.all([
+      call("GET", `/trips/${id}/people`, ravi),
+      call("POST", `/trips/${id}/share`, ravi),
+      call("DELETE", `/trips/${id}/share`, ravi),
+      call("POST", `/trips/${id}/members/${member}/approve`, ravi),
+      call("DELETE", `/trips/${id}/members/${member}`, ravi),
+      call("POST", `/trips/${own}/members/${member}/approve`, ravi),
+      call("DELETE", `/trips/${own}/members/${member}`, ravi),
+    ]);
+    expect(attempts.map((r) => r.statusCode)).toEqual(Array(7).fill(404));
+    expect((await peopleOf(id)).members).toMatchObject([{ approved: false }]);
   });
 });

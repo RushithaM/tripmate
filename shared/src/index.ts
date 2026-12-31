@@ -57,12 +57,33 @@ export const stopPatch = z
   .refine((patch) => Object.keys(patch).length > 0, "Nothing to change");
 export type StopPatch = z.infer<typeof stopPatch>;
 
+/** A freely licensed photo on Wikimedia Commons, with the credit its licence asks for. */
+export const photo = z.object({
+  url: z.string().max(1000).startsWith("https://upload.wikimedia.org/"),
+  page: z.string().max(1000).startsWith("https://commons.wikimedia.org/"),
+  author: z.string().trim().min(1).max(200),
+  license: z.string().trim().min(1).max(100),
+  licenseUrl: z.string().max(500).startsWith("https://").nullable(),
+});
+export type Photo = z.infer<typeof photo>;
+
+/** What the phone found for a place. `name` is what it searched for, so a renamed place ignores it. */
+export const photoInput = z.object({ name: z.string().max(120), photo: photo.nullable() });
+export type PhotoInput = z.infer<typeof photoInput>;
+
+const photoFields = {
+  photo: photo.nullable(),
+  /** True once a photo was looked for, or removed, so we don't look again. */
+  photoChecked: z.boolean(),
+};
+
 export const stop = z.object({
   id: z.uuid(),
   name: z.string(),
   day: z.number(),
   time: z.string().nullable(),
   visited: z.boolean(),
+  ...photoFields,
 });
 export type Stop = z.infer<typeof stop>;
 
@@ -72,8 +93,53 @@ export const trip = z.object({
   startDate: z.string().nullable(),
   endDate: z.string().nullable(),
   cover: z.enum(covers),
+  ...photoFields,
+  /** People going, counting the organiser. */
+  going: z.number(),
+  /** Friends waiting for the organiser to approve them. */
+  asking: z.number(),
 });
 export type Trip = z.infer<typeof trip>;
 
 export const tripDetail = trip.extend({ stops: z.array(stop) });
 export type TripDetail = z.infer<typeof tripDetail>;
+
+export const replies = ["in", "maybe", "no"] as const;
+export type Reply = (typeof replies)[number];
+
+export const joinInput = z.object({
+  name: z.string().trim().min(1, "Enter your name").max(40, "Keep your name under 40 letters"),
+  reply: z.enum(replies),
+});
+export type JoinInput = z.infer<typeof joinInput>;
+
+export const member = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  reply: z.enum(replies),
+  approved: z.boolean(),
+});
+export type Member = z.infer<typeof member>;
+
+/** What the organiser sees on the People screen. */
+export const people = z.object({ shareToken: z.string().nullable(), members: z.array(member) });
+export type People = z.infer<typeof people>;
+
+/** What someone with the share link sees. Times, visits and names stay out until they are approved. */
+export const invite = z.object({
+  place: z.string(),
+  startDate: z.string().nullable(),
+  endDate: z.string().nullable(),
+  cover: z.enum(covers),
+  photo: photo.nullable(),
+  organiser: z.string(),
+  going: z.number(),
+  me: member.omit({ id: true }).nullable(),
+  stops: z.array(
+    z.object({ id: z.uuid(), name: z.string(), day: z.number(), time: z.string().nullable(), photo: photo.nullable() }),
+  ),
+  /** Friends who are going. Empty until approved. */
+  friends: z.array(z.string()),
+});
+export type Invite = z.infer<typeof invite>;
+export * from "./places";

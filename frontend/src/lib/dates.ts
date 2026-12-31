@@ -27,6 +27,16 @@ export function countdown(trip: Pick<Trip, "startDate" | "endDate">, now = today
   return trip.endDate >= now ? "On now" : "";
 }
 
+/** The countdown in two parts, for the ticket on My trips: "23" and "days to go". */
+export function countdownParts(trip: Pick<Trip, "startDate" | "endDate">, now = today()): [string, string] {
+  const text = countdown(trip, now);
+  const match = text.match(/^(\d+) (.+)$/);
+  return match ? [match[1]!, match[2]!] : ["", text];
+}
+
+/** Dates without the year, for lists already grouped by year. */
+export const shortTripDates = (trip: Pick<Trip, "startDate" | "endDate">) => tripDates(trip).replace(/ \d{4}$/, "");
+
 export const weekday = (date: string) => format(date, { weekday: "short" });
 export const dayNumber = (date: string) => format(date, { day: "numeric" });
 export const longDay = (date: string) => format(date, { weekday: "long", day: "numeric", month: "long" });

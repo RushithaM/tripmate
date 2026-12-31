@@ -1,8 +1,10 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import {
   dayCount,
+  people as peopleSchema,
+  photoInput,
   stop as stopSchema,
   stopInput,
   stopPatch,
@@ -10,7 +12,7 @@ import {
   tripDetail,
   tripInput,
 } from "@tripmate/shared";
-import { and, asc, eq, gt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, type SQL, sql } from "drizzle-orm";
 import Fastify, { type FastifyError, type FastifyServerOptions } from "fastify";
 import {
   serializerCompiler,
@@ -20,7 +22,9 @@ import {
 import { z } from "zod";
 import type { Auth, Identity } from "./auth";
 import type { Db } from "./db/client";
-import { stops, trips, users } from "./db/schema";
+import { members, shareLinks, stops, trips, users } from "./db/schema";
+import { HttpError } from "./errors";
+import { joinRoutes, toMember } from "./join";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -28,24 +32,21 @@ declare module "fastify" {
   }
 }
 
-class HttpError extends Error {
-  constructor(
-    public statusCode: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
 const tripParams = z.object({ tripId: z.uuid() });
 const stopParams = tripParams.extend({ stopId: z.uuid() });
 
-const toTrip = (t: typeof trips.$inferSelect) => ({
+const memberParams = tripParams.extend({ memberId: z.uuid() });
+
+const alone = { going: 1, asking: 0 };
+const toTrip = (t: typeof trips.$inferSelect, counts = alone) => ({
+  ...counts,
   id: t.id,
   place: t.place,
   startDate: t.startDate,
   endDate: t.endDate,
   cover: t.cover,
+  photo: t.photo,
+  photoChecked: t.photoChecked,
 });
 const toStop = (s: typeof stops.$inferSelect) => ({
   id: s.id,
@@ -53,7 +54,11 @@ const toStop = (s: typeof stops.$inferSelect) => ({
   day: s.day,
   time: s.time,
   visited: s.visitedAt !== null,
+  photo: s.photo,
+  photoChecked: s.photoChecked,
 });
+/** A new name means a different place, so its photo goes. */
+const forgetPhoto = { photo: null, photoChecked: false };
 
 export async function buildApp(opts: {
   db: Db;
@@ -74,6 +79,11 @@ export async function buildApp(opts: {
       const token = req.headers.authorization;
       return token ? createHash("sha256").update(token).digest("hex") : req.ip;
     },
+  });
+
+  // Plans and share links are private, so nothing in between may keep a copy.
+  app.addHook("onSend", async (_req, reply) => {
+    reply.header("cache-control", "no-store");
   });
 
   app.setErrorHandler((err: FastifyError, req, reply) => {
@@ -99,6 +109,8 @@ export async function buildApp(opts: {
       async (req) => ({ token: await devLogin(req.body.name) }),
     );
   }
+
+  await app.register(joinRoutes(db));
 
   // Everything below needs a login.
   await app.register(async (secured) => {
@@ -131,6 +143,22 @@ export async function buildApp(opts: {
       return found;
     };
 
+    /** Friends going and friends asking, for one trip or for all of someone's trips. */
+    const countPeople = async (where: SQL) => {
+      const rows = await db
+        .select({
+          tripId: members.tripId,
+          going: sql<number>`(count(*) filter (where ${members.approvedAt} is not null and ${members.reply} = 'in'))::int`,
+          asking: sql<number>`(count(*) filter (where ${members.approvedAt} is null and ${members.reply} <> 'no'))::int`,
+        })
+        .from(members)
+        .innerJoin(trips, eq(members.tripId, trips.id))
+        .where(where)
+        .groupBy(members.tripId);
+      const byTrip = new Map(rows.map((r) => [r.tripId, { going: r.going + 1, asking: r.asking }]));
+      return (tripId: string) => byTrip.get(tripId) ?? alone;
+    };
+
     const checkDay = (trip: typeof trips.$inferSelect, day: number) => {
       const days = dayCount(trip);
       if (days === 0) throw new HttpError(400, "Add trip dates first");
@@ -147,7 +175,8 @@ export async function buildApp(opts: {
         .from(trips)
         .where(eq(trips.ownerId, req.user.id))
         .orderBy(sql`${trips.startDate} asc nulls last`, asc(trips.createdAt));
-      return rows.map(toTrip);
+      const counts = await countPeople(eq(trips.ownerId, req.user.id));
+      return rows.map((t) => toTrip(t, counts(t.id)));
     });
 
     api.post(
@@ -172,7 +201,8 @@ export async function buildApp(opts: {
           .from(stops)
           .where(eq(stops.tripId, trip.id))
           .orderBy(asc(stops.day), sql`${stops.time} asc nulls last`, asc(stops.createdAt));
-        return { ...toTrip(trip), stops: rows.map(toStop) };
+        const counts = await countPeople(eq(trips.id, trip.id));
+        return { ...toTrip(trip, counts(trip.id)), stops: rows.map(toStop) };
       },
     );
 
@@ -193,7 +223,7 @@ export async function buildApp(opts: {
           }
           const [row] = await tx
             .update(trips)
-            .set(req.body)
+            .set({ ...req.body, ...(req.body.place === trip.place ? {} : forgetPhoto) })
             .where(eq(trips.id, trip.id))
             .returning();
           return toTrip(row!);
@@ -231,16 +261,20 @@ export async function buildApp(opts: {
           const trip = await findTrip(tx as Db, req.params.tripId, req.user.id, true);
           const { visited, ...fields } = req.body;
           if (fields.day !== undefined) checkDay(trip, fields.day);
+          const mine = and(eq(stops.id, req.params.stopId), eq(stops.tripId, trip.id));
+          const [before] = await tx.select({ name: stops.name }).from(stops).where(mine);
+          if (!before) throw new HttpError(404, "Place not found");
+          const renamed = fields.name !== undefined && fields.name !== before.name;
           const [row] = await tx
             .update(stops)
             .set({
               ...fields,
+              ...(renamed ? forgetPhoto : {}),
               ...(visited === undefined ? {} : { visitedAt: visited ? new Date() : null }),
             })
-            .where(and(eq(stops.id, req.params.stopId), eq(stops.tripId, trip.id)))
+            .where(mine)
             .returning();
-          if (!row) throw new HttpError(404, "Place not found");
-          return toStop(row);
+          return toStop(row!);
         }),
     );
 
@@ -254,6 +288,114 @@ export async function buildApp(opts: {
           .where(and(eq(stops.id, req.params.stopId), eq(stops.tripId, trip.id)))
           .returning({ id: stops.id });
         if (!row) throw new HttpError(404, "Place not found");
+        return reply.code(204).send();
+      },
+    );
+
+    // Photos are found by the organiser's phone, because Wikipedia turns busy servers away.
+    api.put(
+      "/trips/:tripId/photo",
+      { schema: { params: tripParams, body: photoInput } },
+      async (req, reply) => {
+        const trip = await findTrip(db, req.params.tripId, req.user.id);
+        await db
+          .update(trips)
+          .set({ photo: req.body.photo, photoChecked: true })
+          .where(and(eq(trips.id, trip.id), eq(trips.place, req.body.name)));
+        return reply.code(204).send();
+      },
+    );
+
+    api.put(
+      "/trips/:tripId/stops/:stopId/photo",
+      { schema: { params: stopParams, body: photoInput } },
+      async (req, reply) => {
+        const trip = await findTrip(db, req.params.tripId, req.user.id);
+        await db
+          .update(stops)
+          .set({ photo: req.body.photo, photoChecked: true })
+          .where(
+            and(
+              eq(stops.id, req.params.stopId),
+              eq(stops.tripId, trip.id),
+              eq(stops.name, req.body.name),
+            ),
+          );
+        return reply.code(204).send();
+      },
+    );
+
+    const activeLink = async (tx: Db, tripId: string) => {
+      const [link] = await tx
+        .select({ token: shareLinks.token })
+        .from(shareLinks)
+        .where(and(eq(shareLinks.tripId, tripId), isNull(shareLinks.cancelledAt)));
+      return link?.token ?? null;
+    };
+
+    api.get(
+      "/trips/:tripId/people",
+      { schema: { params: tripParams, response: { 200: peopleSchema } } },
+      async (req) => {
+        const trip = await findTrip(db, req.params.tripId, req.user.id);
+        const rows = await db
+          .select()
+          .from(members)
+          .where(eq(members.tripId, trip.id))
+          .orderBy(asc(members.createdAt));
+        return { shareToken: await activeLink(db, trip.id), members: rows.map(toMember) };
+      },
+    );
+
+    /** Returns the trip's working link, making one if there is none. */
+    api.post(
+      "/trips/:tripId/share",
+      { schema: { params: tripParams, response: { 200: z.object({ shareToken: z.string() }) } } },
+      async (req) =>
+        db.transaction(async (tx) => {
+          const trip = await findTrip(tx as Db, req.params.tripId, req.user.id, true);
+          const existing = await activeLink(tx as Db, trip.id);
+          if (existing) return { shareToken: existing };
+          const shareToken = randomBytes(24).toString("base64url");
+          await tx.insert(shareLinks).values({ token: shareToken, tripId: trip.id });
+          return { shareToken };
+        }),
+    );
+
+    api.delete("/trips/:tripId/share", { schema: { params: tripParams } }, async (req, reply) => {
+      const trip = await findTrip(db, req.params.tripId, req.user.id);
+      await db
+        .update(shareLinks)
+        .set({ cancelledAt: new Date() })
+        .where(and(eq(shareLinks.tripId, trip.id), isNull(shareLinks.cancelledAt)));
+      return reply.code(204).send();
+    });
+
+    api.post(
+      "/trips/:tripId/members/:memberId/approve",
+      { schema: { params: memberParams } },
+      async (req, reply) => {
+        const trip = await findTrip(db, req.params.tripId, req.user.id);
+        const [row] = await db
+          .update(members)
+          .set({ approvedAt: new Date() })
+          .where(and(eq(members.id, req.params.memberId), eq(members.tripId, trip.id)))
+          .returning({ id: members.id });
+        if (!row) throw new HttpError(404, "Person not found");
+        return reply.code(204).send();
+      },
+    );
+
+    api.delete(
+      "/trips/:tripId/members/:memberId",
+      { schema: { params: memberParams } },
+      async (req, reply) => {
+        const trip = await findTrip(db, req.params.tripId, req.user.id);
+        const [row] = await db
+          .delete(members)
+          .where(and(eq(members.id, req.params.memberId), eq(members.tripId, trip.id)))
+          .returning({ id: members.id });
+        if (!row) throw new HttpError(404, "Person not found");
         return reply.code(204).send();
       },
     );

@@ -10,7 +10,8 @@
     "typecheck": "next typegen && tsc -p ."
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.2.0",
+    "@fontsource-variable/bricolage-grotesque": "^6.0.3",
+    "@fontsource-variable/figtree": "^6.0.1",
     "@supabase/supabase-js": "^2.121.0",
     "@tanstack/react-query": "^5.109.0",
     "@tripmate/shared": "workspace:*",
