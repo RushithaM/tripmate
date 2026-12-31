@@ -1,0 +1,35 @@
+{
+  "name": "@tripmate/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsup",
+    "start": "node dist/server.js",
+    "test": "vitest run",
+    "typecheck": "tsc -p .",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node dist/migrate.js"
+  },
+  "dependencies": {
+    "@fastify/helmet": "^13.0.0",
+    "@fastify/rate-limit": "^10.3.0",
+    "@tripmate/shared": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.10",
+    "fastify-type-provider-zod": "^7.0.0",
+    "jose": "^6.3.1",
+    "postgres": "^3.4.7",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.0",
+    "@types/node": "^22.0.0",
+    "drizzle-kit": "^0.31.11",
+    "tsup": "^8.5.0",
+    "tsx": "^4.23.18",
+    "typescript": "~5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

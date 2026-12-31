@@ -1,0 +1,19 @@
+# Backend on Render. The region can't be changed after the service is created.
+services:
+  - type: web
+    name: tripmate-api
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: pnpm install --frozen-lockfile --prod=false && pnpm --filter @tripmate/api build
+    startCommand: cd backend && node dist/migrate.js && node dist/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false

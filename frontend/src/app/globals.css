@@ -1,0 +1,31 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+@theme {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --color-ink: #16232b;
+  --color-muted: #4f5e66;
+  --color-line: #d3dadd;
+  --color-edge: #87949b;
+  --color-soft: #edf1f2;
+  --color-brand: #0b5f6b;
+  --color-brand-dark: #074550;
+  --color-alert: #a32020;
+}
+
+body {
+  background: #ffffff;
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
