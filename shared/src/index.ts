@@ -155,7 +155,14 @@ export const cost = z.object({
   dueDate: z.string().nullable(),
   /** One share for each friend who is going. The organiser's own share counts as paid. */
   shares: z.array(
-    z.object({ memberId: z.uuid(), name: z.string(), status: z.enum(payStatuses), saidAt: z.string().nullable() }),
+    z.object({
+      memberId: z.uuid(),
+      name: z.string(),
+      status: z.enum(payStatuses),
+      saidAt: z.string().nullable(),
+      /** True when the friend added a payment screenshot. */
+      screenshot: z.boolean(),
+    }),
   ),
 });
 export type Cost = z.infer<typeof cost>;
@@ -204,6 +211,48 @@ export const reminder = z.object({
 });
 export type Reminder = z.infer<typeof reminder>;
 
+/** Photos are made smaller on the phone first, so in practice only PDFs get near this. */
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const fileTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const;
+
+/** Where to send a file. It counts once its id is saved with a document or a payment. */
+export const upload = z.object({ fileId: z.uuid(), url: z.string() });
+export type Upload = z.infer<typeof upload>;
+/** A short-lived address that opens a private file. */
+export const fileLink = z.object({ url: z.string() });
+
+export const documentKinds = ["travel", "stay", "other"] as const;
+export type DocumentKind = (typeof documentKinds)[number];
+
+export const documentInput = z.object({
+  name: z.string().trim().min(1, "Enter a name").max(80, "Keep the name under 80 letters"),
+  kind: z.enum(documentKinds),
+  /** Everyone going, only the organiser, or the organiser and one friend. */
+  access: z.union([z.literal("everyone"), z.literal("organiser"), z.uuid()]),
+  fileId: z.uuid("Choose a photo or PDF"),
+});
+export type DocumentInput = z.infer<typeof documentInput>;
+/** A new file id replaces the file. */
+export const documentPatch = documentInput.partial().refine((p) => Object.keys(p).length > 0, "Nothing to change");
+export type DocumentPatch = z.infer<typeof documentPatch>;
+
+export const document = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  kind: z.enum(documentKinds),
+  access: z.string(),
+  fileId: z.uuid(),
+  type: z.enum(fileTypes),
+});
+export type Document = z.infer<typeof document>;
+
+/** ID cards are never uploaded. Each person only ticks that theirs is ready. */
+export const documents = z.object({
+  documents: z.array(document),
+  ids: z.array(z.object({ memberId: z.uuid().nullable(), name: z.string().nullable(), ready: z.boolean() })),
+});
+export type Documents = z.infer<typeof documents>;
+
 /** What someone with the share link sees. Times, visits and names stay out until they are approved. */
 export const invite = z.object({
   place: z.string(),
@@ -231,6 +280,8 @@ export const invite = z.object({
     }),
   ),
   tasks: z.array(z.object({ id: z.uuid(), name: z.string(), dueDate: z.string().nullable(), done: z.boolean() })),
+  documents: z.array(document),
+  idReady: z.boolean(),
 });
 export type Invite = z.infer<typeof invite>;
 export * from "./places";

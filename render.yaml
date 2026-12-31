@@ -17,3 +17,5 @@ services:
         sync: false
       - key: SUPABASE_URL # public
         value: https://vbhducqgriqpjdcbnplw.supabase.co
+      - key: SUPABASE_SECRET_KEY # Supabase > Settings > API Keys. Needed for documents.
+        sync: false

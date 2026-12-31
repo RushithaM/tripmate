@@ -1,11 +1,13 @@
-import type { Money, People, Task, TripDetail, TripInput } from "@tripmate/shared";
+import type { Documents, Money, People, Task, TripDetail, TripInput } from "@tripmate/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app";
 import { devAuth } from "../src/auth";
 import { loadConfig } from "../src/config";
 import { connectLocal } from "../src/db/client";
+import { localFiles } from "../src/files";
 
 let app: Awaited<ReturnType<typeof buildApp>>;
+const files = localFiles();
 let close: () => Promise<void>;
 let asha: string;
 let ravi: string;
@@ -20,7 +22,7 @@ const goa: TripInput = {
 beforeAll(async () => {
   const local = await connectLocal();
   const auth = devAuth();
-  app = await buildApp({ db: local.db, auth });
+  app = await buildApp({ db: local.db, auth, files });
   close = local.close;
   asha = await auth.devLogin!("Asha");
   ravi = await auth.devLogin!("Ravi");
@@ -311,23 +313,25 @@ describe("friends", () => {
   });
 });
 
+let phones = 0; // each friend has their own address, as joining is limited per address
+/** A trip with approved friends, and a way to act as each of them. */
+const withFriends = async (...names: string[]) => {
+  const id = await newTrip();
+  const token = (await call("POST", `/trips/${id}/share`, asha)).json().shareToken as string;
+  const friends = [];
+  for (const name of names) {
+    const joined = await app.inject({ method: "PUT", url: `/join/${token}`, payload: { name, reply: "in" }, remoteAddress: `10.0.${++phones >> 8}.${phones & 255}` });
+    const cookie = String(joined.headers["set-cookie"]).split(";")[0]!;
+    const act = (method: "GET" | "PUT" | "POST", path = "", payload?: object) =>
+      app.inject({ method, url: `/join/${token}${path}`, headers: { cookie }, ...(payload ? { payload } : {}) });
+    friends.push({ act });
+  }
+  const { members } = (await call("GET", `/trips/${id}/people`, asha)).json() as People;
+  for (const m of members) await call("POST", `/trips/${id}/members/${m.id}/approve`, asha);
+  return { id, token, friends: friends.map((f, i) => ({ ...f, id: members[i]!.id })) };
+};
+
 describe("money, tasks and reminders", () => {
-  /** A trip with approved friends, and a way to act as each of them. */
-  const withFriends = async (...names: string[]) => {
-    const id = await newTrip();
-    const token = (await call("POST", `/trips/${id}/share`, asha)).json().shareToken as string;
-    const friends = [];
-    for (const name of names) {
-      const joined = await app.inject({ method: "PUT", url: `/join/${token}`, payload: { name, reply: "in" } });
-      const cookie = String(joined.headers["set-cookie"]).split(";")[0]!;
-      const act = (method: "GET" | "PUT", path = "", payload?: object) =>
-        app.inject({ method, url: `/join/${token}${path}`, headers: { cookie }, ...(payload ? { payload } : {}) });
-      friends.push({ act });
-    }
-    const { members } = (await call("GET", `/trips/${id}/people`, asha)).json() as People;
-    for (const m of members) await call("POST", `/trips/${id}/members/${m.id}/approve`, asha);
-    return { id, token, friends: friends.map((f, i) => ({ ...f, id: members[i]!.id })) };
-  };
   const hotel = { name: "Hotel advance", amount: 2000, dueDate: "2027-01-05" };
   const moneyOf = async (id: string) => (await call("GET", `/trips/${id}/money`, asha)).json() as Money;
 
@@ -433,5 +437,113 @@ describe("money, tasks and reminders", () => {
 
   it.each(["not a upi id", "name@", "a b@bank"])("refuses “%s” as a UPI ID", async (upiId) => {
     expect((await call("PUT", "/me/upi", asha, { upiId })).statusCode).toBe(400);
+  });
+});
+
+describe("documents and screenshots", () => {
+  const send = (url: string, type = "application/pdf", size = 10) =>
+    app.inject({ method: "PUT", url: url.replace("/api", ""), headers: { "content-type": type }, payload: Buffer.alloc(size, 1) });
+  const uploadTo = async (id: string, type?: string) => {
+    const { fileId, url } = (await call("POST", `/trips/${id}/uploads`, asha)).json();
+    expect((await send(url, type)).statusCode).toBe(204);
+    return fileId as string;
+  };
+  const add = async (id: string, access: string, name = "Train to Goa") =>
+    call("POST", `/trips/${id}/documents`, asha, { name, kind: "travel", access, fileId: await uploadTo(id) });
+  const read = async (id: string) => (await call("GET", `/trips/${id}/documents`, asha)).json() as Documents;
+  const inFolder = (id: string) => files.stored().filter((path) => path.startsWith(id));
+
+  it("lets each friend open only what is shared with them", async () => {
+    const { id, token, friends } = await withFriends("Neha", "Rahul");
+    const [neha, rahul] = friends;
+    await add(id, "everyone", "Hotel");
+    await add(id, neha!.id, "Neha's ticket");
+    await add(id, "organiser", "Private");
+    const docs = (await read(id)).documents;
+    const seen = async (f: typeof neha) => (await f!.act("GET")).json().documents.map((d: { name: string }) => d.name);
+    expect(await seen(neha)).toEqual(["Hotel", "Neha's ticket"]);
+    expect(await seen(rahul)).toEqual(["Hotel"]);
+    const open = async (f: typeof neha, i: number) => (await f!.act("GET", `/documents/${docs[i]!.id}/file`)).statusCode;
+    expect([await open(neha, 0), await open(neha, 1), await open(neha, 2)]).toEqual([200, 200, 404]);
+    expect([await open(rahul, 0), await open(rahul, 1)]).toEqual([200, 404]);
+
+    // Dropping out closes what was for everyone going.
+    await rahul!.act("PUT", "", { name: "Rahul", reply: "no" });
+    expect([await seen(rahul), await open(rahul, 0)]).toEqual([[], 404]);
+    // Strangers and other organisers get nothing.
+    expect((await app.inject({ method: "GET", url: `/join/${token}` })).json().documents).toEqual([]);
+    expect((await app.inject({ method: "GET", url: `/join/${token}/documents/${docs[0]!.id}/file` })).statusCode).toBe(403);
+    for (const [method, path] of [["GET", ""], ["GET", `/${docs[0]!.id}/file`], ["DELETE", `/${docs[0]!.id}`]] as const) {
+      expect((await call(method, `/trips/${id}/documents${path}`, ravi)).statusCode).toBe(404);
+    }
+    // A removed friend's document stays with the organiser only.
+    await call("DELETE", `/trips/${id}/members/${neha!.id}`, asha);
+    expect((await read(id)).documents[1]!.access).toBe("organiser");
+  });
+
+  it("saves only files that were really uploaded to this trip", async () => {
+    const [id, other] = [await newTrip(), await newTrip()];
+    const body = { name: "X", kind: "other", access: "everyone" };
+    const missing = (await call("POST", `/trips/${id}/uploads`, asha)).json().fileId;
+    expect((await call("POST", `/trips/${id}/documents`, asha, { ...body, fileId: missing })).statusCode).toBe(400);
+    const elsewhere = await uploadTo(other);
+    expect((await call("POST", `/trips/${id}/documents`, asha, { ...body, fileId: elsewhere })).statusCode).toBe(400);
+    const { url } = (await call("POST", `/trips/${id}/uploads`, asha)).json();
+    expect((await send(url, "text/html")).statusCode).toBe(415);
+    expect((await call("POST", `/trips/${id}/documents`, asha, { ...body, fileId: await uploadTo(id), access: crypto.randomUUID() })).statusCode).toBe(400);
+  });
+
+  it("deletes the stored file when it is replaced, deleted, or its trip goes", async () => {
+    const id = await newTrip();
+    const doc = (await add(id, "everyone")).json();
+    const fileId = await uploadTo(id, "image/jpeg");
+    const changed = await call("PATCH", `/trips/${id}/documents/${doc.id}`, asha, { fileId, name: "New" });
+    expect(changed.json()).toMatchObject({ name: "New", type: "image/jpeg", access: "everyone" });
+    expect(inFolder(id)).toEqual([`${id}/organiser-${fileId}`]);
+    expect((await call("DELETE", `/trips/${id}/documents/${doc.id}`, asha)).statusCode).toBe(204);
+    expect(inFolder(id)).toEqual([]);
+    await add(id, "everyone");
+    await call("DELETE", `/trips/${id}`, asha);
+    expect(inFolder(id)).toEqual([]);
+  });
+
+  it("shows a payment screenshot to the organiser, and deletes it with the payment", async () => {
+    const { id, friends } = await withFriends("Neha", "Rahul");
+    const [neha, rahul] = friends;
+    const cost = (await call("POST", `/trips/${id}/costs`, asha, { name: "Hotel", amount: 2000, dueDate: null })).json().id;
+    const { fileId, url } = (await neha!.act("POST", `/costs/${cost}/screenshot`)).json();
+    await send(url, "image/jpeg");
+    // Someone else's file can't be claimed.
+    expect((await rahul!.act("PUT", `/costs/${cost}`, { paid: true, screenshotId: fileId })).statusCode).toBe(400);
+    expect((await neha!.act("PUT", `/costs/${cost}`, { paid: true, screenshotId: fileId })).statusCode).toBe(204);
+    const shares = ((await call("GET", `/trips/${id}/money`, asha)).json() as Money).costs[0]!.shares;
+    expect(shares.map((s) => s.screenshot)).toEqual([true, false]);
+    const path = `/trips/${id}/costs/${cost}/payments/${neha!.id}`;
+    expect((await call("GET", `${path}/screenshot`, asha)).statusCode).toBe(200);
+    expect((await call("GET", `${path}/screenshot`, ravi)).statusCode).toBe(404);
+    expect((await neha!.act("POST", `/costs/${cost}/screenshot`)).statusCode).toBe(409);
+    await call("PUT", path, asha, { paid: false });
+    expect(inFolder(id)).toEqual([]);
+  });
+
+  it("keeps a tick for each person's ID, and no copy of it", async () => {
+    const { id, friends } = await withFriends("Neha", "Rahul");
+    await friends[0]!.act("PUT", "/id", { ready: true });
+    expect((await friends[0]!.act("GET")).json().idReady).toBe(true);
+    await call("PUT", `/trips/${id}/ids`, asha, { memberId: null, ready: true });
+    expect((await read(id)).ids.map((p) => [p.name, p.ready])).toEqual([[null, true], ["Neha", true], ["Rahul", false]]);
+    expect((await call("PUT", `/trips/${await newTrip()}/ids`, asha, { memberId: friends[0]!.id, ready: false })).statusCode).toBe(404);
+  });
+
+  it("works without file storage, except for files", async () => {
+    const local = await connectLocal();
+    const auth = devAuth();
+    const bare = await buildApp({ db: local.db, auth });
+    const headers = { authorization: `Bearer ${await auth.devLogin!("Asha")}` };
+    const { id } = (await bare.inject({ method: "POST", url: "/trips", headers, payload: goa })).json();
+    expect((await bare.inject({ method: "POST", url: `/trips/${id}/uploads`, headers })).statusCode).toBe(503);
+    expect((await bare.inject({ method: "DELETE", url: `/trips/${id}`, headers })).statusCode).toBe(204);
+    await bare.close();
+    await local.close();
   });
 });

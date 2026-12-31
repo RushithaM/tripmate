@@ -5,6 +5,8 @@ const env = z.object({
   PORT: z.coerce.number().int().default(4000),
   DATABASE_URL: z.string().min(1).optional(),
   SUPABASE_URL: z.url().optional(),
+  /** Opens private file storage. Without it everything works except files. */
+  SUPABASE_SECRET_KEY: z.string().trim().min(1).optional(),
   RENDER: z.string().optional(), // Render sets this on every service
 });
 

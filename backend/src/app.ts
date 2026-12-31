@@ -12,7 +12,7 @@ import {
   tripDetail,
   tripInput,
 } from "@tripmate/shared";
-import { and, asc, eq, gt, isNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import Fastify, { type FastifyError, type FastifyServerOptions } from "fastify";
 import {
   serializerCompiler,
@@ -22,8 +22,10 @@ import {
 import { z } from "zod";
 import type { Auth, Identity } from "./auth";
 import type { Db } from "./db/client";
-import { costs, members, payments, shareLinks, stops, trips, users } from "./db/schema";
+import { costs, documents, members, payments, shareLinks, stops, trips, users } from "./db/schema";
+import { documentRoutes } from "./documents";
 import { HttpError } from "./errors";
+import type { Files } from "./files";
 import { joinRoutes, toMember } from "./join";
 import { trackingRoutes } from "./tracking";
 
@@ -64,9 +66,11 @@ const forgetPhoto = { photo: null, photoChecked: false };
 export async function buildApp(opts: {
   db: Db;
   auth: Auth;
+  /** Null when file storage isn't set up. */
+  files?: Files | null;
   logger?: FastifyServerOptions["logger"];
 }) {
-  const { db, auth } = opts;
+  const { db, auth, files = null } = opts;
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 64 * 1024 });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -92,7 +96,7 @@ export async function buildApp(opts: {
       return reply.code(400).send({ message: err.validation[0]?.message ?? "Check the details" });
     }
     const status = err.statusCode ?? 500;
-    if (status >= 500) {
+    if (status >= 500 && !(err instanceof HttpError)) {
       req.log.error(err);
       return reply.code(500).send({ message: "Something went wrong on our side" });
     }
@@ -111,7 +115,8 @@ export async function buildApp(opts: {
     );
   }
 
-  await app.register(joinRoutes(db));
+  if (files?.devRoutes) await app.register(files.devRoutes);
+  await app.register(joinRoutes(db, files));
 
   // Everything below needs a login.
   await app.register(async (secured) => {
@@ -246,6 +251,22 @@ export async function buildApp(opts: {
 
     api.delete("/trips/:tripId", { schema: { params: tripParams } }, async (req, reply) => {
       const trip = await findTrip(db, req.params.tripId, req.user.id);
+      if (files) {
+        try {
+          await files.removeFolder(trip.id);
+        } catch (error) {
+          // Never leave someone's files behind without the trip that lists them.
+          const [document] = await db.select().from(documents).where(eq(documents.tripId, trip.id)).limit(1);
+          const [screenshot] = await db
+            .select({ id: payments.screenshotId })
+            .from(payments)
+            .innerJoin(costs, eq(payments.costId, costs.id))
+            .where(and(eq(costs.tripId, trip.id), isNotNull(payments.screenshotId)))
+            .limit(1);
+          if (document || screenshot) throw error;
+          req.log.warn(error);
+        }
+      }
       await db.transaction(async (tx) => {
         // Costs go first, because a person with a payment can't be deleted.
         await tx.delete(costs).where(eq(costs.tripId, trip.id));
@@ -430,7 +451,8 @@ export async function buildApp(opts: {
       },
     );
 
-    trackingRoutes(secured, db, findTrip);
+    trackingRoutes(secured, db, files, findTrip);
+    documentRoutes(secured, db, files, findTrip);
   });
 
   return app;

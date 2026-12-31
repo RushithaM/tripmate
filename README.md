@@ -35,6 +35,8 @@ pnpm build
    built-in email only reaches members of the Supabase organisation, so add your own email
    sender (SMTP) before other organisers sign up.
 2. **Render:** create a Blueprint from this repository (`render.yaml`). Fill in `DATABASE_URL`
-   with Supabase's session pooler address (Connect > Session pooler). Tables are created on start.
+   with Supabase's session pooler address (Connect > Session pooler), and `SUPABASE_SECRET_KEY`
+   with a secret key (Settings > API Keys) for documents. Tables and the private file store are
+   created on start.
 3. **Vercel:** import this repository with `frontend` as the root folder. Fill in the values
    listed in `frontend/.env.example`.

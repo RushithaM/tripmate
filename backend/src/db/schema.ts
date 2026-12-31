@@ -1,4 +1,4 @@
-import { covers, type Photo, replies } from "@tripmate/shared";
+import { covers, documentKinds, fileTypes, type Photo, replies } from "@tripmate/shared";
 import { sql } from "drizzle-orm";
 import { boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
@@ -32,6 +32,7 @@ export const trips = pgTable(
     endDate: date("end_date", { mode: "string" }),
     cover: coverEnum("cover").notNull(),
     ...photoColumns,
+    organiserIdReady: boolean("organiser_id_ready").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("trips_owner_idx").on(t.ownerId)],
@@ -81,6 +82,7 @@ export const members = pgTable(
     name: text("name").notNull(),
     reply: replyEnum("reply").notNull(),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
+    idReady: boolean("id_ready").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("members_trip_secret_idx").on(t.tripId, t.secretHash)],
@@ -116,6 +118,7 @@ export const payments = pgTable(
       .references(() => members.id, { onDelete: "restrict" }), // never lose a payment by removing a person
     saidAt: timestamp("said_at", { withTimezone: true }),
     paidAt: timestamp("paid_at", { withTimezone: true }),
+    screenshotId: uuid("screenshot_id"),
   },
   (t) => [primaryKey({ columns: [t.costId, t.memberId] }), index("payments_member_idx").on(t.memberId)],
 ).enableRLS();
@@ -154,4 +157,24 @@ export const reminders = pgTable(
     index("reminders_cost_idx").on(t.costId),
     index("reminders_task_idx").on(t.taskId),
   ],
+).enableRLS();
+
+/** The file itself is in private storage. See files.ts. */
+export const documents = pgTable(
+  "documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: documentKinds }).notNull(),
+    forEveryone: boolean("for_everyone").notNull(),
+    // One friend who can open it. Without one, and not for everyone, only the organiser can.
+    memberId: uuid("member_id").references(() => members.id, { onDelete: "set null" }),
+    fileId: uuid("file_id").notNull(),
+    type: text("type", { enum: fileTypes }).notNull(),
+    createdAt: created(),
+  },
+  (t) => [index("documents_trip_idx").on(t.tripId), index("documents_member_idx").on(t.memberId)],
 ).enableRLS();

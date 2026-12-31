@@ -1,6 +1,7 @@
 import {
   costInput,
   cost as costSchema,
+  fileLink,
   money as moneySchema,
   type PayStatus,
   reminderInput,
@@ -16,8 +17,9 @@ import { z } from "zod";
 import type { Db } from "./db/client";
 import { costs, members, payments, reminders, tasks, type trips, users } from "./db/schema";
 import { HttpError } from "./errors";
+import { discard, type Files, filePath, needFiles } from "./files";
 
-type FindTrip = (tx: Db, tripId: string, userId: string, lock?: boolean) => Promise<typeof trips.$inferSelect>;
+export type FindTrip = (tx: Db, tripId: string, userId: string, lock?: boolean) => Promise<typeof trips.$inferSelect>;
 
 export const payStatus = (payment: { paidAt: Date | null } | null | undefined): PayStatus =>
   payment ? (payment.paidAt ? "paid" : "said") : "unpaid";
@@ -27,7 +29,7 @@ const costParams = tripParams.extend({ costId: z.uuid() });
 const taskParams = tripParams.extend({ taskId: z.uuid() });
 
 /** The organiser's side of money, tasks and reminders. */
-export function trackingRoutes(app: FastifyInstance, db: Db, findTrip: FindTrip) {
+export function trackingRoutes(app: FastifyInstance, db: Db, files: Files | null, findTrip: FindTrip) {
   const api = app.withTypeProvider<ZodTypeProvider>();
 
   const readCosts = async (tripId: string) => {
@@ -39,7 +41,13 @@ export function trackingRoutes(app: FastifyInstance, db: Db, findTrip: FindTrip)
         .where(and(eq(members.tripId, tripId), isNotNull(members.approvedAt)))
         .orderBy(asc(members.createdAt)),
       db
-        .select({ costId: payments.costId, memberId: payments.memberId, saidAt: payments.saidAt, paidAt: payments.paidAt })
+        .select({
+          costId: payments.costId,
+          memberId: payments.memberId,
+          saidAt: payments.saidAt,
+          paidAt: payments.paidAt,
+          screenshotId: payments.screenshotId,
+        })
         .from(payments)
         .innerJoin(costs, eq(payments.costId, costs.id))
         .where(eq(costs.tripId, tripId)),
@@ -54,7 +62,13 @@ export function trackingRoutes(app: FastifyInstance, db: Db, findTrip: FindTrip)
         // Someone who can't come any more owes nothing, but what they paid still shows.
         if (!payment && m.reply !== "in") return [];
         return [
-          { memberId: m.id, name: m.name, status: payStatus(payment), saidAt: payment?.saidAt?.toISOString() ?? null },
+          {
+            memberId: m.id,
+            name: m.name,
+            status: payStatus(payment),
+            saidAt: payment?.saidAt?.toISOString() ?? null,
+            screenshot: !!payment?.screenshotId,
+          },
         ];
       }),
     }));
@@ -118,11 +132,13 @@ export function trackingRoutes(app: FastifyInstance, db: Db, findTrip: FindTrip)
 
   api.delete("/trips/:tripId/costs/:costId", { schema: { params: costParams } }, async (req, reply) => {
     const trip = await findTrip(db, req.params.tripId, req.user.id);
+    const paid = await db.select().from(payments).where(eq(payments.costId, req.params.costId));
     const [row] = await db
       .delete(costs)
       .where(and(eq(costs.id, req.params.costId), eq(costs.tripId, trip.id)))
       .returning({ id: costs.id });
     if (!row) throw new HttpError(404, "Cost not found");
+    await discard(files, req.log, paid.map((p) => filePath(trip.id, p.memberId, p.screenshotId)));
     return reply.code(204).send();
   });
 
@@ -132,6 +148,7 @@ export function trackingRoutes(app: FastifyInstance, db: Db, findTrip: FindTrip)
     { schema: { params: costParams.extend({ memberId: z.uuid() }), body: z.object({ paid: z.boolean() }) } },
     async (req, reply) => {
       const { tripId, costId, memberId } = req.params;
+      let screenshotId: string | null = null;
       await db.transaction(async (tx) => {
         const trip = await findTrip(tx as Db, tripId, req.user.id, true);
         const [found] = await tx
@@ -151,10 +168,32 @@ export function trackingRoutes(app: FastifyInstance, db: Db, findTrip: FindTrip)
               set: { paidAt: sql`coalesce(${payments.paidAt}, excluded.paid_at)` },
             });
         } else {
-          await tx.delete(payments).where(and(eq(payments.costId, costId), eq(payments.memberId, memberId)));
+          const [gone] = await tx
+            .delete(payments)
+            .where(and(eq(payments.costId, costId), eq(payments.memberId, memberId)))
+            .returning();
+          screenshotId = gone?.screenshotId ?? null;
         }
       });
+      await discard(files, req.log, [filePath(tripId, memberId, screenshotId)]);
       return reply.code(204).send();
+    },
+  );
+
+  api.get(
+    "/trips/:tripId/costs/:costId/payments/:memberId/screenshot",
+    { schema: { params: costParams.extend({ memberId: z.uuid() }), response: { 200: fileLink } } },
+    async (req) => {
+      const { costId, memberId } = req.params;
+      const trip = await findTrip(db, req.params.tripId, req.user.id);
+      const [found] = await db
+        .select({ screenshotId: payments.screenshotId })
+        .from(payments)
+        .innerJoin(costs, eq(payments.costId, costs.id))
+        .where(and(eq(payments.costId, costId), eq(payments.memberId, memberId), eq(costs.tripId, trip.id)));
+      const path = filePath(trip.id, memberId, found?.screenshotId);
+      if (!path) throw new HttpError(404, "There's no screenshot any more");
+      return { url: await needFiles(files).link(path) };
     },
   );
 

@@ -1,12 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
-import { invite as inviteSchema, joinInput } from "@tripmate/shared";
-import { and, asc, count, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { fileLink, invite as inviteSchema, joinInput, upload } from "@tripmate/shared";
+import { and, asc, count, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Db } from "./db/client";
-import { costs, members, payments, shareLinks, stops, tasks, trips, users } from "./db/schema";
+import { costs, documents, members, payments, shareLinks, stops, tasks, trips, users } from "./db/schema";
+import { toDocument } from "./documents";
 import { HttpError } from "./errors";
+import { checkUpload, discard, type Files, filePath, needFiles, newUpload } from "./files";
 import { payStatus } from "./tracking";
 
 const COOKIE = "tripmate_friend";
@@ -27,7 +29,7 @@ const readSecret = (req: FastifyRequest) =>
   req.headers.cookie?.match(new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]{43})(?:;|$)`))?.[1];
 
 /** What friends can do with a share link. There is no login: a secret cookie remembers each friend. */
-export const joinRoutes = (db: Db) => async (app: FastifyInstance) => {
+export const joinRoutes = (db: Db, files: Files | null) => async (app: FastifyInstance) => {
   const api = app.withTypeProvider<ZodTypeProvider>();
 
   /** A cancelled link still works for friends the organiser approved, and for nobody else. */
@@ -52,13 +54,22 @@ export const joinRoutes = (db: Db) => async (app: FastifyInstance) => {
     return { trip: found.trip, organiser: found.organiser, upiId: found.upiId, me };
   };
 
+  /** Documents for everyone going, and the ones shared with just this friend. */
+  const canOpen = (tripId: string, me: typeof members.$inferSelect) =>
+    and(
+      eq(documents.tripId, tripId),
+      me.reply === "in"
+        ? or(eq(documents.forEveryone, true), eq(documents.memberId, me.id))
+        : eq(documents.memberId, me.id),
+    );
+
   api.get(
     "/join/:token",
     { schema: { params, response: { 200: inviteSchema } } },
     async (req) => {
       const { trip, organiser, upiId, me } = await open(db, req.params.token, readSecret(req));
       const approved = !!me?.approvedAt;
-      const [plan, going, owed, mine] = await Promise.all([
+      const [plan, going, owed, mine, papers] = await Promise.all([
         db
           .select()
           .from(stops)
@@ -85,6 +96,9 @@ export const joinRoutes = (db: Db) => async (app: FastifyInstance) => {
               .from(tasks)
               .where(and(eq(tasks.tripId, trip.id), eq(tasks.memberId, me.id)))
               .orderBy(sql`${tasks.dueDate} asc nulls last`, asc(tasks.createdAt))
+          : [],
+        me && approved
+          ? db.select().from(documents).where(canOpen(trip.id, me)).orderBy(asc(documents.createdAt))
           : [],
       ]);
       return {
@@ -116,6 +130,8 @@ export const joinRoutes = (db: Db) => async (app: FastifyInstance) => {
             status: payStatus(payment),
           })),
         tasks: mine.map((t) => ({ id: t.id, name: t.name, dueDate: t.dueDate, done: t.doneAt !== null })),
+        documents: papers.map(toDocument),
+        idReady: approved && me.idReady,
       };
     },
   );
@@ -167,11 +183,16 @@ export const joinRoutes = (db: Db) => async (app: FastifyInstance) => {
   api.put(
     "/join/:token/costs/:costId",
     {
-      schema: { params: params.extend({ costId: z.uuid() }), body: z.object({ paid: z.boolean() }) },
+      schema: { params: params.extend({ costId: z.uuid() }), body: z.object({ paid: z.boolean(), screenshotId: z.uuid().optional() }) },
       config: mineOnly,
     },
     async (req, reply) => {
-      await db.transaction(async (tx) => {
+      const { screenshotId } = req.body;
+      if (req.body.paid && screenshotId) {
+        const { trip, me } = await approvedFriend(db, req.params.token, readSecret(req));
+        await checkUpload(files, filePath(trip.id, me.id, screenshotId));
+      }
+      const unused = await db.transaction(async (tx) => {
         const { trip, me } = await approvedFriend(tx as Db, req.params.token, readSecret(req), true);
         const [cost] = await tx
           .select({ id: costs.id })
@@ -180,16 +201,20 @@ export const joinRoutes = (db: Db) => async (app: FastifyInstance) => {
         if (!cost) throw new HttpError(404, "This cost was removed");
         if (req.body.paid) {
           if (me.reply !== "in") throw new HttpError(409, "Say you're in first");
-          await tx
+          const [added] = await tx
             .insert(payments)
-            .values({ costId: cost.id, memberId: me.id, saidAt: new Date() })
-            .onConflictDoNothing();
-        } else {
-          await tx
-            .delete(payments)
-            .where(and(eq(payments.costId, cost.id), eq(payments.memberId, me.id), isNull(payments.paidAt)));
+            .values({ costId: cost.id, memberId: me.id, saidAt: new Date(), screenshotId })
+            .onConflictDoNothing()
+            .returning();
+          return added ? null : filePath(trip.id, me.id, screenshotId);
         }
+        const [gone] = await tx
+          .delete(payments)
+          .where(and(eq(payments.costId, cost.id), eq(payments.memberId, me.id), isNull(payments.paidAt)))
+          .returning();
+        return filePath(trip.id, me.id, gone?.screenshotId);
       });
+      await discard(files, req.log, [unused]);
       return reply.code(204).send();
     },
   );
@@ -208,6 +233,49 @@ export const joinRoutes = (db: Db) => async (app: FastifyInstance) => {
         .where(and(eq(tasks.id, req.params.taskId), eq(tasks.tripId, trip.id), eq(tasks.memberId, me.id)))
         .returning({ id: tasks.id });
       if (!row) throw new HttpError(404, "This task isn't yours any more");
+      return reply.code(204).send();
+    },
+  );
+
+  api.post(
+    "/join/:token/costs/:costId/screenshot",
+    {
+      schema: { params: params.extend({ costId: z.uuid() }), response: { 200: upload } },
+      config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+    },
+    async (req) => {
+      const { trip, me } = await approvedFriend(db, req.params.token, readSecret(req));
+      const [open] = await db
+        .select({ paid: payments.costId })
+        .from(costs)
+        .leftJoin(payments, and(eq(payments.costId, costs.id), eq(payments.memberId, me.id)))
+        .where(and(eq(costs.id, req.params.costId), eq(costs.tripId, trip.id)));
+      if (!open) throw new HttpError(404, "This cost was removed");
+      if (open.paid || me.reply !== "in") throw new HttpError(409, "There's nothing to pay here");
+      return newUpload(files, trip.id, me.id);
+    },
+  );
+
+  api.get(
+    "/join/:token/documents/:documentId/file",
+    { schema: { params: params.extend({ documentId: z.uuid() }), response: { 200: fileLink } }, config: mineOnly },
+    async (req) => {
+      const { trip, me } = await approvedFriend(db, req.params.token, readSecret(req));
+      const [found] = await db
+        .select()
+        .from(documents)
+        .where(and(eq(documents.id, req.params.documentId), canOpen(trip.id, me)));
+      if (!found) throw new HttpError(404, "This document was removed");
+      return { url: await needFiles(files).link(filePath(trip.id, "organiser", found.fileId)!) };
+    },
+  );
+
+  api.put(
+    "/join/:token/id",
+    { schema: { params, body: z.object({ ready: z.boolean() }) }, config: mineOnly },
+    async (req, reply) => {
+      const { me } = await approvedFriend(db, req.params.token, readSecret(req));
+      await db.update(members).set({ idReady: req.body.ready }).where(eq(members.id, me.id));
       return reply.code(204).send();
     },
   );
