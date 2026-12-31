@@ -29,9 +29,12 @@ pnpm build
 
 ## Put it online
 
-1. **Supabase:** create a project in Singapore. Turn on Google under Authentication > Providers,
-   and add the Vercel address under Authentication > URL Configuration.
-2. **Render:** create a Blueprint from this repository (`render.yaml`). Fill in the values
-   listed in `backend/.env.example`. Tables are created on start.
+1. **Supabase:** create a project in Singapore. Under Authentication > Sign In / Providers, keep
+   Email on with "Confirm email", and set the minimum password length to 8. Under
+   Authentication > URL Configuration, set the Site URL to the Vercel address. Supabase's
+   built-in email only reaches members of the Supabase organisation, so add your own email
+   sender (SMTP) before other organisers sign up.
+2. **Render:** create a Blueprint from this repository (`render.yaml`). Fill in `DATABASE_URL`
+   with Supabase's session pooler address (Connect > Session pooler). Tables are created on start.
 3. **Vercel:** import this repository with `frontend` as the root folder. Fill in the values
    listed in `frontend/.env.example`.

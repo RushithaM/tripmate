@@ -1,46 +1,152 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
-import { useSession, usesGoogle } from "@/lib/session";
+import { type FormEvent, type ReactNode, useState } from "react";
+import { brokenLink, MIN_PASSWORD, usesPassword, useSession } from "@/lib/session";
 import { Button, CoverImage, ErrorNote, Field, inputStyles } from "./ui";
 
-export function Login() {
-  const { signInWithGoogle, signInForDev } = useSession();
-  const [name, setName] = useState("");
+type View = "login" | "signup" | "forgot" | "dev";
+
+const words: Record<View, { title: string; intro: string; submit: string }> = {
+  login: { title: "Every trip, in one place", intro: "Plan ahead, day by day, and tick off places as you go.", submit: "Log in" },
+  signup: { title: "Create your account", intro: "Your trips are private to you.", submit: "Create account" },
+  forgot: { title: "Reset your password", intro: "We’ll email you a link to choose a new one.", submit: "Send link" },
+  dev: { title: "Every trip, in one place", intro: "Plan ahead, day by day, and tick off places as you go.", submit: "Continue" },
+};
+
+/** Runs a form's action once at a time, and keeps its error. */
+function useSubmit(action: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  async function submit(event: FormEvent) {
+  async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await (usesGoogle ? signInWithGoogle() : signInForDev(name));
+      await action();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't log in. Try again.");
+      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+    } finally {
       setBusy(false);
     }
   }
+  return { busy, error, setError, onSubmit };
+}
+
+export function Login() {
+  const session = useSession();
+  const [view, setView] = useState<View>(usesPassword ? "login" : "dev");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const form = useSubmit(async () => {
+    setNotice(null);
+    if (view === "dev") return session.signInForDev(name);
+    if (view === "login") return session.logIn(email, password);
+    if (view === "forgot") {
+      await session.sendReset(email);
+      setNotice(`If ${email} has an account, a reset link is on its way.`);
+      return;
+    }
+    if (await session.signUp(name.trim(), email, password)) {
+      go("login");
+      setNotice(`Open the link we sent to ${email}, then log in. Already have an account? Just log in.`);
+    }
+  });
+
+  function go(next: View) {
+    setView(next);
+    setPassword("");
+    setNotice(null);
+    form.setError(null);
+  }
 
   return (
-    <form onSubmit={submit} className="flex min-h-dvh flex-col">
-      <CoverImage cover="mountains" className="h-[38dvh]" />
+    <Screen {...words[view]} onSubmit={form.onSubmit}>
+      <ErrorNote error={form.error ?? (brokenLink && view === "login" && !notice ? "That email link has expired or was already used. Log in, or ask for a new link." : null)} />
+      {notice && (
+        <p role="status" className="rounded-xl bg-soft p-4 text-[15px]">
+          {notice}
+        </p>
+      )}
+      {(view === "signup" || view === "dev") && (
+        <Field label="Your name" hint={view === "dev" ? "Test login, for development only." : undefined}>
+          <input required maxLength={80} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={inputStyles} />
+        </Field>
+      )}
+      {view !== "dev" && (
+        <Field label="Email">
+          <input required type="email" autoComplete="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} className={inputStyles} />
+        </Field>
+      )}
+      {(view === "login" || view === "signup") && <PasswordField isNew={view === "signup"} value={password} onChange={setPassword} />}
+      <Button type="submit" disabled={form.busy}>
+        {form.busy ? "One moment…" : words[view].submit}
+      </Button>
+      {view === "login" && (
+        <div className="grid grid-cols-2 gap-3">
+          <TextButton onClick={() => go("signup")}>Create account</TextButton>
+          <TextButton onClick={() => go("forgot")}>Forgot password?</TextButton>
+        </div>
+      )}
+      {(view === "signup" || view === "forgot") && <TextButton onClick={() => go("login")}>Back to log in</TextButton>}
+    </Screen>
+  );
+}
+
+/** Shown after opening the link in a password reset email. */
+export function NewPassword() {
+  const session = useSession();
+  const [password, setPassword] = useState("");
+  const form = useSubmit(() => session.setPassword(password));
+  return (
+    <Screen title="Choose a new password" intro="You’ll use it the next time you log in." onSubmit={form.onSubmit}>
+      <ErrorNote error={form.error} />
+      <PasswordField isNew value={password} onChange={setPassword} />
+      <Button type="submit" disabled={form.busy}>
+        {form.busy ? "Saving…" : "Save password"}
+      </Button>
+      <TextButton onClick={() => void session.signOut()}>Cancel</TextButton>
+    </Screen>
+  );
+}
+
+function Screen({ title, intro, onSubmit, children }: { title: string; intro: string; onSubmit: (event: FormEvent) => void; children: ReactNode }) {
+  return (
+    <form onSubmit={onSubmit} className="flex min-h-dvh flex-col">
+      <CoverImage cover="mountains" className="h-[28dvh]" />
       <div className="flex flex-1 flex-col gap-3 px-6 pt-7 pb-8">
         <p className="text-[15px] font-bold">Tripmate</p>
-        <h1 className="text-3xl font-bold tracking-tight">Every trip, in one place</h1>
-        <p className="leading-relaxed text-muted">Plan ahead, day by day, and tick off places as you go.</p>
-        <div className="mt-auto flex flex-col gap-4 pt-8">
-          <ErrorNote error={error} />
-          {!usesGoogle && (
-            <Field label="Your name" hint="Test login. Google login replaces this once Supabase is connected.">
-              <input required maxLength={80} autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} className={inputStyles} />
-            </Field>
-          )}
-          <Button type="submit" disabled={busy}>
-            {usesGoogle ? "Continue with Google" : "Continue"}
-          </Button>
-        </div>
+        <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
+        <p className="leading-relaxed text-muted">{intro}</p>
+        <div className="mt-auto flex flex-col gap-4 pt-6">{children}</div>
       </div>
     </form>
+  );
+}
+
+function PasswordField({ isNew, value, onChange }: { isNew: boolean; value: string; onChange: (value: string) => void }) {
+  return (
+    <Field label={isNew ? "New password" : "Password"} hint={isNew ? `At least ${MIN_PASSWORD} characters.` : undefined}>
+      <input
+        required
+        type="password"
+        minLength={isNew ? MIN_PASSWORD : undefined}
+        maxLength={72}
+        autoComplete={isNew ? "new-password" : "current-password"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={inputStyles}
+      />
+    </Field>
+  );
+}
+
+function TextButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="min-h-11 rounded-full text-[15px] font-semibold text-brand hover:text-brand-dark">
+      {children}
+    </button>
   );
 }
