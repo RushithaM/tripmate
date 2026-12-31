@@ -51,3 +51,11 @@ export function currentDay(trip: Pick<Trip, "startDate" | "endDate">, now = toda
   if (!trip.startDate || !trip.endDate || now < trip.startDate || now > trip.endDate) return 1;
   return daysBetween(trip.startDate, now) + 1;
 }
+
+export const shortDay = (date: string) => format(date, { day: "numeric", month: "long" });
+
+/** "due 5 January", or "was due 5 January" once the day has passed. */
+export const dueText = (date: string, now = today()) => `${date < now ? "was due" : "due"} ${shortDay(date)}`;
+
+export const rupees = (amount: number) =>
+  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount);

@@ -22,9 +22,10 @@ import {
 import { z } from "zod";
 import type { Auth, Identity } from "./auth";
 import type { Db } from "./db/client";
-import { members, shareLinks, stops, trips, users } from "./db/schema";
+import { costs, members, payments, shareLinks, stops, trips, users } from "./db/schema";
 import { HttpError } from "./errors";
 import { joinRoutes, toMember } from "./join";
+import { trackingRoutes } from "./tracking";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -37,7 +38,7 @@ const stopParams = tripParams.extend({ stopId: z.uuid() });
 
 const memberParams = tripParams.extend({ memberId: z.uuid() });
 
-const alone = { going: 1, asking: 0 };
+const alone = { going: 1, asking: 0, toConfirm: 0 };
 const toTrip = (t: typeof trips.$inferSelect, counts = alone) => ({
   ...counts,
   id: t.id,
@@ -143,7 +144,7 @@ export async function buildApp(opts: {
       return found;
     };
 
-    /** Friends going and friends asking, for one trip or for all of someone's trips. */
+    /** Friends going, friends asking and payments to check, for one trip or for all of someone's trips. */
     const countPeople = async (where: SQL) => {
       const rows = await db
         .select({
@@ -155,7 +156,20 @@ export async function buildApp(opts: {
         .innerJoin(trips, eq(members.tripId, trips.id))
         .where(where)
         .groupBy(members.tripId);
-      const byTrip = new Map(rows.map((r) => [r.tripId, { going: r.going + 1, asking: r.asking }]));
+      const waiting = await db
+        .select({ tripId: costs.tripId, n: sql<number>`count(*)::int` })
+        .from(payments)
+        .innerJoin(costs, eq(payments.costId, costs.id))
+        .innerJoin(trips, eq(costs.tripId, trips.id))
+        .where(and(where, isNull(payments.paidAt)))
+        .groupBy(costs.tripId);
+      const toConfirm = new Map(waiting.map((r) => [r.tripId, r.n]));
+      const byTrip = new Map(
+        rows.map((r) => [
+          r.tripId,
+          { going: r.going + 1, asking: r.asking, toConfirm: toConfirm.get(r.tripId) ?? 0 },
+        ]),
+      );
       return (tripId: string) => byTrip.get(tripId) ?? alone;
     };
 
@@ -232,7 +246,11 @@ export async function buildApp(opts: {
 
     api.delete("/trips/:tripId", { schema: { params: tripParams } }, async (req, reply) => {
       const trip = await findTrip(db, req.params.tripId, req.user.id);
-      await db.delete(trips).where(eq(trips.id, trip.id));
+      await db.transaction(async (tx) => {
+        // Costs go first, because a person with a payment can't be deleted.
+        await tx.delete(costs).where(eq(costs.tripId, trip.id));
+        await tx.delete(trips).where(eq(trips.id, trip.id));
+      });
       return reply.code(204).send();
     });
 
@@ -391,6 +409,18 @@ export async function buildApp(opts: {
       { schema: { params: memberParams } },
       async (req, reply) => {
         const trip = await findTrip(db, req.params.tripId, req.user.id);
+        const [paid] = await db
+          .select({ cost: costs.name })
+          .from(payments)
+          .innerJoin(costs, eq(payments.costId, costs.id))
+          .where(and(eq(payments.memberId, req.params.memberId), eq(costs.tripId, trip.id)))
+          .limit(1);
+        if (paid) {
+          throw new HttpError(
+            409,
+            `They have a payment for “${paid.cost}”. Undo it under Money first, so it isn't lost.`,
+          );
+        }
         const [row] = await db
           .delete(members)
           .where(and(eq(members.id, req.params.memberId), eq(members.tripId, trip.id)))
@@ -399,6 +429,8 @@ export async function buildApp(opts: {
         return reply.code(204).send();
       },
     );
+
+    trackingRoutes(secured, db, findTrip);
   });
 
   return app;

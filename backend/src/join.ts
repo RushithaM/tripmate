@@ -1,12 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import { invite as inviteSchema, joinInput } from "@tripmate/shared";
-import { and, asc, count, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Db } from "./db/client";
-import { members, shareLinks, stops, trips, users } from "./db/schema";
+import { costs, members, payments, shareLinks, stops, tasks, trips, users } from "./db/schema";
 import { HttpError } from "./errors";
+import { payStatus } from "./tracking";
 
 const COOKIE = "tripmate_friend";
 const YEAR = 365 * 24 * 60 * 60;
@@ -32,7 +33,7 @@ export const joinRoutes = (db: Db) => async (app: FastifyInstance) => {
   /** A cancelled link still works for friends the organiser approved, and for nobody else. */
   const open = async (tx: Db, token: string, secret: string | undefined, lock = false) => {
     const query = tx
-      .select({ trip: trips, organiser: users.name, cancelledAt: shareLinks.cancelledAt })
+      .select({ trip: trips, organiser: users.name, upiId: users.upiId, cancelledAt: shareLinks.cancelledAt })
       .from(shareLinks)
       .innerJoin(trips, eq(shareLinks.tripId, trips.id))
       .innerJoin(users, eq(trips.ownerId, users.id))
@@ -48,16 +49,16 @@ export const joinRoutes = (db: Db) => async (app: FastifyInstance) => {
     if (!found || (found.cancelledAt && !me?.approvedAt)) {
       throw new HttpError(404, "This link doesn't work any more. Ask your friend for a new one.");
     }
-    return { trip: found.trip, organiser: found.organiser, me };
+    return { trip: found.trip, organiser: found.organiser, upiId: found.upiId, me };
   };
 
   api.get(
     "/join/:token",
     { schema: { params, response: { 200: inviteSchema } } },
     async (req) => {
-      const { trip, organiser, me } = await open(db, req.params.token, readSecret(req));
+      const { trip, organiser, upiId, me } = await open(db, req.params.token, readSecret(req));
       const approved = !!me?.approvedAt;
-      const [plan, going] = await Promise.all([
+      const [plan, going, owed, mine] = await Promise.all([
         db
           .select()
           .from(stops)
@@ -70,6 +71,21 @@ export const joinRoutes = (db: Db) => async (app: FastifyInstance) => {
             and(eq(members.tripId, trip.id), eq(members.reply, "in"), isNotNull(members.approvedAt)),
           )
           .orderBy(asc(members.createdAt)),
+        me && approved
+          ? db
+              .select({ cost: costs, payment: payments })
+              .from(costs)
+              .leftJoin(payments, and(eq(payments.costId, costs.id), eq(payments.memberId, me.id)))
+              .where(eq(costs.tripId, trip.id))
+              .orderBy(asc(costs.createdAt))
+          : [],
+        me && approved
+          ? db
+              .select()
+              .from(tasks)
+              .where(and(eq(tasks.tripId, trip.id), eq(tasks.memberId, me.id)))
+              .orderBy(sql`${tasks.dueDate} asc nulls last`, asc(tasks.createdAt))
+          : [],
       ]);
       return {
         place: trip.place,
@@ -88,6 +104,18 @@ export const joinRoutes = (db: Db) => async (app: FastifyInstance) => {
           photo: s.photo,
         })),
         friends: approved ? going.map((m) => m.name) : [],
+        upiId: approved ? upiId : null,
+        // Someone who isn't going owes nothing, but a payment they made still shows.
+        costs: owed
+          .filter(({ payment }) => payment || me?.reply === "in")
+          .map(({ cost, payment }) => ({
+            id: cost.id,
+            name: cost.name,
+            amount: cost.amount,
+            dueDate: cost.dueDate,
+            status: payStatus(payment),
+          })),
+        tasks: mine.map((t) => ({ id: t.id, name: t.name, dueDate: t.dueDate, done: t.doneAt !== null })),
       };
     },
   );
@@ -124,6 +152,62 @@ export const joinRoutes = (db: Db) => async (app: FastifyInstance) => {
         "set-cookie",
         `${COOKIE}=${secret}; Path=/api/join; Max-Age=${YEAR}; HttpOnly; SameSite=Lax${secure}`,
       );
+      return reply.code(204).send();
+    },
+  );
+
+  const approvedFriend = async (tx: Db, token: string, secret: string | undefined, lock = false) => {
+    const { trip, me } = await open(tx, token, secret, lock);
+    if (!me?.approvedAt) throw new HttpError(403, "The organiser needs to approve you first");
+    return { trip, me };
+  };
+  const mineOnly = { rateLimit: { max: 60, timeWindow: "1 minute" } };
+
+  /** "I've paid", or taking it back. Only the organiser can make it count as paid. */
+  api.put(
+    "/join/:token/costs/:costId",
+    {
+      schema: { params: params.extend({ costId: z.uuid() }), body: z.object({ paid: z.boolean() }) },
+      config: mineOnly,
+    },
+    async (req, reply) => {
+      await db.transaction(async (tx) => {
+        const { trip, me } = await approvedFriend(tx as Db, req.params.token, readSecret(req), true);
+        const [cost] = await tx
+          .select({ id: costs.id })
+          .from(costs)
+          .where(and(eq(costs.id, req.params.costId), eq(costs.tripId, trip.id)));
+        if (!cost) throw new HttpError(404, "This cost was removed");
+        if (req.body.paid) {
+          if (me.reply !== "in") throw new HttpError(409, "Say you're in first");
+          await tx
+            .insert(payments)
+            .values({ costId: cost.id, memberId: me.id, saidAt: new Date() })
+            .onConflictDoNothing();
+        } else {
+          await tx
+            .delete(payments)
+            .where(and(eq(payments.costId, cost.id), eq(payments.memberId, me.id), isNull(payments.paidAt)));
+        }
+      });
+      return reply.code(204).send();
+    },
+  );
+
+  api.put(
+    "/join/:token/tasks/:taskId",
+    {
+      schema: { params: params.extend({ taskId: z.uuid() }), body: z.object({ done: z.boolean() }) },
+      config: mineOnly,
+    },
+    async (req, reply) => {
+      const { trip, me } = await approvedFriend(db, req.params.token, readSecret(req));
+      const [row] = await db
+        .update(tasks)
+        .set({ doneAt: req.body.done ? new Date() : null })
+        .where(and(eq(tasks.id, req.params.taskId), eq(tasks.tripId, trip.id), eq(tasks.memberId, me.id)))
+        .returning({ id: tasks.id });
+      if (!row) throw new HttpError(404, "This task isn't yours any more");
       return reply.code(204).send();
     },
   );

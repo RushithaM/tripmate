@@ -1,6 +1,6 @@
 "use client";
 
-import type { Invite, JoinInput, People, Photo, PhotoInput, Stop, StopInput, StopPatch, Trip, TripDetail, TripInput } from "@tripmate/shared";
+import type { CostInput, Invite, JoinInput, Money, People, Photo, PhotoInput, Reminder, ReminderInput, Stop, StopInput, StopPatch, Task, TaskInput, Trip, TripDetail, TripInput } from "@tripmate/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { getToken, useSession } from "./session";
@@ -207,5 +207,97 @@ export function useInvite(token: string) {
     mutationFn: (input: JoinInput) => request<void>("PUT", path, input),
     onSuccess: () => queries.invalidateQueries({ queryKey }),
   });
-  return { invite, answer };
+  const pay = useMutation({
+    mutationFn: ({ costId, paid }: { costId: string; paid: boolean }) => request<void>("PUT", `${path}/costs/${costId}`, { paid }),
+    onSettled: () => queries.invalidateQueries({ queryKey }),
+  });
+  const finishTask = useMutation({
+    mutationFn: ({ taskId, done }: { taskId: string; done: boolean }) => request<void>("PUT", `${path}/tasks/${taskId}`, { done }),
+    onSettled: () => queries.invalidateQueries({ queryKey }),
+  });
+  return { invite, answer, pay, finishTask };
+}
+
+const moneyKey = (tripId: string) => ["money", tripId] as const;
+const tasksKey = (tripId: string) => ["tasks", tripId] as const;
+const remindersKey = (tripId: string) => ["reminders", tripId] as const;
+
+export function useMoney(tripId: string) {
+  const { status } = useSession();
+  return useQuery({
+    queryKey: moneyKey(tripId),
+    queryFn: () => request<Money>("GET", `/trips/${encodeURIComponent(tripId)}/money`),
+    enabled: status === "in",
+  });
+}
+
+export function useMoneyActions(tripId: string) {
+  const queries = useQueryClient();
+  const refresh = () =>
+    Promise.all([
+      queries.invalidateQueries({ queryKey: moneyKey(tripId) }),
+      queries.invalidateQueries({ queryKey: tripKey(tripId) }),
+      queries.invalidateQueries({ queryKey: ["trips"] }),
+    ]);
+  const action = <T>(mutationFn: (value: T) => Promise<unknown>) => ({ mutationFn, onSuccess: refresh });
+  return {
+    saveCost: useMutation(
+      action<{ id?: string; input: CostInput }>(({ id, input }) =>
+        id ? request("PUT", `/trips/${tripId}/costs/${id}`, input) : request("POST", `/trips/${tripId}/costs`, input),
+      ),
+    ),
+    removeCost: useMutation({
+      mutationFn: (id: string) => request<void>("DELETE", `/trips/${tripId}/costs/${id}`),
+      // Not awaited, so the cost's own page can leave before the cost disappears from the list.
+      onSuccess: () => void refresh(),
+    }),
+    setPaid: useMutation(
+      action<{ costId: string; memberId: string; paid: boolean }>(({ costId, memberId, paid }) =>
+        request("PUT", `/trips/${tripId}/costs/${costId}/payments/${memberId}`, { paid }),
+      ),
+    ),
+    saveUpi: useMutation({
+      mutationFn: (upiId: string | null) => request<void>("PUT", "/me/upi", { upiId }),
+      onSuccess: () => queries.invalidateQueries({ queryKey: ["money"] }), // the same for every trip
+    }),
+  };
+}
+
+export function useTasks(tripId: string) {
+  const { status } = useSession();
+  return useQuery({
+    queryKey: tasksKey(tripId),
+    queryFn: () => request<Task[]>("GET", `/trips/${encodeURIComponent(tripId)}/tasks`),
+    enabled: status === "in",
+  });
+}
+
+export function useTaskActions(tripId: string) {
+  const queries = useQueryClient();
+  const refresh = () => queries.invalidateQueries({ queryKey: tasksKey(tripId) });
+  return {
+    add: useMutation({ mutationFn: (input: TaskInput) => request<void>("POST", `/trips/${tripId}/tasks`, input), onSuccess: refresh }),
+    update: useMutation({
+      mutationFn: ({ id, patch }: { id: string; patch: Partial<TaskInput> & { done?: boolean } }) =>
+        request<void>("PATCH", `/trips/${tripId}/tasks/${id}`, patch),
+      onSuccess: refresh,
+    }),
+    remove: useMutation({ mutationFn: (id: string) => request<void>("DELETE", `/trips/${tripId}/tasks/${id}`), onSuccess: refresh }),
+  };
+}
+
+export function useReminders(tripId: string) {
+  const { status } = useSession();
+  const queries = useQueryClient();
+  const queryKey = remindersKey(tripId);
+  const list = useQuery({
+    queryKey,
+    queryFn: () => request<Reminder[]>("GET", `/trips/${encodeURIComponent(tripId)}/reminders`),
+    enabled: status === "in",
+  });
+  const note = useMutation({
+    mutationFn: (input: ReminderInput) => request<void>("POST", `/trips/${tripId}/reminders`, input),
+    onSuccess: () => queries.invalidateQueries({ queryKey }),
+  });
+  return { list, note };
 }

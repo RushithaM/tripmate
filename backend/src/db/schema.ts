@@ -1,6 +1,6 @@
 import { covers, type Photo, replies } from "@tripmate/shared";
 import { sql } from "drizzle-orm";
-import { boolean, date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const coverEnum = pgEnum("cover", covers);
 export const replyEnum = pgEnum("reply", replies);
@@ -16,6 +16,7 @@ const photoColumns = {
 export const users = pgTable("users", {
   id: uuid("id").primaryKey(), // same id as the Supabase login
   name: text("name").notNull(),
+  upiId: text("upi_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }).enableRLS();
 
@@ -83,4 +84,74 @@ export const members = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("members_trip_secret_idx").on(t.tripId, t.secretHash)],
+).enableRLS();
+
+const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+/** A cost everyone going pays an equal share of. */
+export const costs = pgTable(
+  "costs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    amount: integer("amount").notNull(), // whole rupees for each person
+    dueDate: date("due_date", { mode: "string" }),
+    createdAt: created(),
+  },
+  (t) => [index("costs_trip_idx").on(t.tripId)],
+).enableRLS();
+
+/** No row means not paid. A row without paidAt means the friend says they paid. */
+export const payments = pgTable(
+  "payments",
+  {
+    costId: uuid("cost_id")
+      .notNull()
+      .references(() => costs.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "restrict" }), // never lose a payment by removing a person
+    saidAt: timestamp("said_at", { withTimezone: true }),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.costId, t.memberId] }), index("payments_member_idx").on(t.memberId)],
+).enableRLS();
+
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tripId: uuid("trip_id")
+      .notNull()
+      .references(() => trips.id, { onDelete: "cascade" }),
+    // Null is the organiser, who also takes over the tasks of someone removed.
+    memberId: uuid("member_id").references(() => members.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    dueDate: date("due_date", { mode: "string" }),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [index("tasks_trip_idx").on(t.tripId), index("tasks_member_idx").on(t.memberId)],
+).enableRLS();
+
+/** When the organiser opened a reminder in WhatsApp. We can't know if it was sent. */
+export const reminders = pgTable(
+  "reminders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    costId: uuid("cost_id").references(() => costs.id, { onDelete: "cascade" }),
+    taskId: uuid("task_id").references(() => tasks.id, { onDelete: "cascade" }),
+    createdAt: created(),
+  },
+  (t) => [
+    index("reminders_member_idx").on(t.memberId),
+    index("reminders_cost_idx").on(t.costId),
+    index("reminders_task_idx").on(t.taskId),
+  ],
 ).enableRLS();

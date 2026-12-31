@@ -101,6 +101,8 @@ export const trip = z.object({
   going: z.number(),
   /** Friends waiting for the organiser to approve them. */
   asking: z.number(),
+  /** Payments friends say they made, waiting for the organiser to check. */
+  toConfirm: z.number(),
 });
 export type Trip = z.infer<typeof trip>;
 
@@ -128,6 +130,80 @@ export type Member = z.infer<typeof member>;
 export const people = z.object({ shareToken: z.string().nullable(), members: z.array(member) });
 export type People = z.infer<typeof people>;
 
+/** A friend says they paid, and the organiser confirms once the money shows in their bank. */
+export const payStatuses = ["unpaid", "said", "paid"] as const;
+export type PayStatus = (typeof payStatuses)[number];
+
+const dueDate = z.iso.date("Enter a valid date").nullable();
+
+export const costInput = z.object({
+  name: z.string().trim().min(1, "Enter what it's for").max(80, "Keep the name under 80 letters"),
+  /** Whole rupees for each person. */
+  amount: z
+    .number("Enter an amount")
+    .int("Use whole rupees")
+    .min(1, "Enter an amount")
+    .max(1_000_000, "That's more than ₹10,00,000 each"),
+  dueDate,
+});
+export type CostInput = z.infer<typeof costInput>;
+
+export const cost = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  amount: z.number(),
+  dueDate: z.string().nullable(),
+  /** One share for each friend who is going. The organiser's own share counts as paid. */
+  shares: z.array(
+    z.object({ memberId: z.uuid(), name: z.string(), status: z.enum(payStatuses), saidAt: z.string().nullable() }),
+  ),
+});
+export type Cost = z.infer<typeof cost>;
+export type Share = Cost["shares"][number];
+
+export const upiInput = z.object({
+  upiId: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z0-9._-]{2,100}@[a-zA-Z][a-zA-Z0-9.-]{1,50}$/, "Enter a UPI ID, such as name@bank")
+    .nullable(),
+});
+
+export const money = z.object({ upiId: z.string().nullable(), costs: z.array(cost) });
+export type Money = z.infer<typeof money>;
+
+export const taskInput = z.object({
+  name: z.string().trim().min(1, "Enter a task").max(120, "Keep the task under 120 letters"),
+  /** Who does it. Null is the organiser. */
+  memberId: z.uuid().nullable(),
+  dueDate,
+});
+export type TaskInput = z.infer<typeof taskInput>;
+
+export const task = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  memberId: z.uuid().nullable(),
+  memberName: z.string().nullable(),
+  dueDate: z.string().nullable(),
+  done: z.boolean(),
+});
+export type Task = z.infer<typeof task>;
+
+/** A reminder is about one shared cost or one task. */
+export const reminderInput = z
+  .object({ costId: z.uuid().optional(), taskId: z.uuid().optional(), memberIds: z.array(z.uuid()).min(1).max(100) })
+  .refine((r) => !r.costId !== !r.taskId, "Choose a cost or a task");
+export type ReminderInput = z.infer<typeof reminderInput>;
+
+export const reminder = z.object({
+  memberId: z.uuid(),
+  costId: z.uuid().nullable(),
+  taskId: z.uuid().nullable(),
+  at: z.string(),
+});
+export type Reminder = z.infer<typeof reminder>;
+
 /** What someone with the share link sees. Times, visits and names stay out until they are approved. */
 export const invite = z.object({
   place: z.string(),
@@ -143,6 +219,18 @@ export const invite = z.object({
   ),
   /** Friends who are going. Empty until approved. */
   friends: z.array(z.string()),
+  /** Where to pay the organiser, what to pay, and this friend's own tasks. Empty until approved. */
+  upiId: z.string().nullable(),
+  costs: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+      amount: z.number(),
+      dueDate: z.string().nullable(),
+      status: z.enum(payStatuses),
+    }),
+  ),
+  tasks: z.array(z.object({ id: z.uuid(), name: z.string(), dueDate: z.string().nullable(), done: z.boolean() })),
 });
 export type Invite = z.infer<typeof invite>;
 export * from "./places";

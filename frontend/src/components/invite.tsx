@@ -3,14 +3,14 @@
 import { dateOfDay, type Invite, joinInput, type Reply } from "@tripmate/shared";
 import { useState } from "react";
 import { useInvite } from "@/lib/api";
-import { clock, longDay, weekday } from "@/lib/dates";
+import { clock, dueText, longDay, rupees, weekday } from "@/lib/dates";
 import { artOfPlace, PhotoCredits, photoOfPlace, Picture } from "./picture";
 import { TripHero } from "./trip-header";
-import { Button, ErrorNote, Field, Heading, inputStyles, Loading } from "./ui";
+import { Button, buttonStyles, CopyButton, ErrorNote, Field, Heading, inputStyles, Loading, Pill, TickBox } from "./ui";
 
 /** What a friend sees from a share link. */
 export function InvitePage({ token }: { token: string }) {
-  const { invite, answer } = useInvite(token);
+  const { invite, answer, pay, finishTask } = useInvite(token);
   const trip = invite.data;
   if (invite.error) {
     return (
@@ -39,6 +39,8 @@ export function InvitePage({ token }: { token: string }) {
         {approved ? (
           <>
             <Answer trip={trip} answer={answer} />
+            <YourCosts trip={trip} pay={pay} />
+            <YourTasks trip={trip} finishTask={finishTask} />
             <section className="flex flex-col gap-2 px-1">
               <Heading>Who’s going</Heading>
               <p className="break-words">{[trip.organiser, ...trip.friends].join(", ")}</p>
@@ -162,4 +164,112 @@ function FullPlan({ trip }: { trip: Invite }) {
       ))}
     </section>
   ));
+}
+
+type Hook = ReturnType<typeof useInvite>;
+
+function YourCosts({ trip, pay }: { trip: Invite; pay: Hook["pay"] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  if (trip.costs.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-3">
+      <Heading>Your share</Heading>
+      <ErrorNote error={pay.error} />
+      {trip.costs.map((cost) => {
+        const send = (paid: boolean) => pay.mutate({ costId: cost.id, paid }, { onSuccess: () => setOpen(null) });
+        return (
+          <article key={cost.id} className="flex flex-col gap-3.5 rounded-2xl bg-white p-4 shadow-card">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-[17px] font-bold break-words">{cost.name}</h3>
+                <p className="text-sm text-muted">
+                  {rupees(cost.amount)}
+                  {cost.dueDate && cost.status === "unpaid" && `, ${dueText(cost.dueDate)}`}
+                </p>
+              </div>
+              {cost.status === "paid" && <Pill look="good">Paid</Pill>}
+              {cost.status === "said" && <Pill look="wait">Waiting for a check</Pill>}
+              {cost.status === "unpaid" && open !== cost.id && (
+                <Button aria-label={`Pay for ${cost.name}`} onClick={() => setOpen(cost.id)}>
+                  Pay
+                </Button>
+              )}
+            </div>
+            {cost.status === "said" && (
+              <div className="text-[15px]">
+                <p>{trip.organiser} will confirm once the money shows in their bank.</p>
+                <button type="button" disabled={pay.isPending} onClick={() => send(false)} className="min-h-11 cursor-pointer font-bold text-brand hover:text-brand-dark">
+                  I haven’t paid yet
+                </button>
+              </div>
+            )}
+            {cost.status === "unpaid" && open === cost.id && <PaySteps trip={trip} cost={cost} busy={pay.isPending} onPaid={() => send(true)} />}
+          </article>
+        );
+      })}
+    </section>
+  );
+}
+
+function PaySteps({ trip, cost, busy, onPaid }: { trip: Invite; cost: Invite["costs"][number]; busy: boolean; onPaid: () => void }) {
+  // The standard UPI link. Some UPI apps refuse it for personal IDs, so the ID can be copied too.
+  const upi =
+    trip.upiId &&
+    `upi://pay?${Object.entries({ pa: trip.upiId, pn: trip.organiser, am: cost.amount.toFixed(2), cu: "INR", tn: `${trip.place} ${cost.name}`.slice(0, 50) })
+      .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+      .join("&")}`;
+  return (
+    <div className="flex flex-col gap-4 border-t border-line pt-4">
+      <div className="flex flex-col gap-2.5">
+        <h4 className="font-bold">
+          1. Pay {trip.organiser} {rupees(cost.amount)}
+        </h4>
+        {upi ? (
+          <>
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-soft p-3 pl-4">
+              <p className="min-w-0">
+                <span className="block text-sm text-muted">UPI ID</span>
+                <span className="font-bold break-all">{trip.upiId}</span>
+              </p>
+              <CopyButton text={trip.upiId!} label="Copy" />
+            </div>
+            <a href={upi} className={buttonStyles.outline}>
+              Open my UPI app
+            </a>
+            <p className="text-sm text-muted">If your app doesn’t open or refuses, copy the UPI ID and pay from the app.</p>
+          </>
+        ) : (
+          <p className="text-[15px]">{trip.organiser} hasn’t added a UPI ID yet. Ask them how to pay.</p>
+        )}
+      </div>
+      <div className="flex flex-col gap-2.5">
+        <h4 className="font-bold">2. Tell {trip.organiser}</h4>
+        <Button disabled={busy} onClick={onPaid}>
+          I’ve paid
+        </Button>
+        <p className="text-sm text-muted">The money goes straight to {trip.organiser}. Tripmate never holds it.</p>
+      </div>
+    </div>
+  );
+}
+
+function YourTasks({ trip, finishTask }: { trip: Invite; finishTask: Hook["finishTask"] }) {
+  if (trip.tasks.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-3">
+      <Heading>Your tasks</Heading>
+      <ErrorNote error={finishTask.error} />
+      <ul className="flex flex-col gap-2.5">
+        {trip.tasks.map((task) => (
+          <li key={task.id} className="flex items-center gap-1 rounded-2xl bg-white p-2 shadow-card">
+            <TickBox done={task.done} label={task.name} onChange={(done) => finishTask.mutate({ taskId: task.id, done })} />
+            <div className="min-w-0 px-1">
+              <p className={`font-bold break-words ${task.done ? "text-muted line-through" : ""}`}>{task.name}</p>
+              {task.dueDate && !task.done && <p className="text-sm text-muted">{dueText(task.dueDate).replace(/^./, (c) => c.toUpperCase())}</p>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }

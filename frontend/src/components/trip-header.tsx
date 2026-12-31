@@ -42,11 +42,13 @@ export function TripHero({ trip, title, note, className = "", children }: { trip
 }
 
 /** The photo and tabs shared by every screen of a trip. */
-export function TripHeader({ trip, tab }: { trip: Trip; tab: "plan" | "people" }) {
+export function TripHeader({ trip, tab }: { trip: Trip; tab: "plan" | "money" | "todo" | "people" }) {
   const round = "flex size-11 items-center justify-center rounded-full bg-white text-ink shadow-card hover:bg-soft";
   const tabs = [
     { key: "plan", label: "Plan", href: `/trips/${trip.id}`, badge: 0 },
-    { key: "people", label: "Friends", href: `/trips/${trip.id}/people`, badge: trip.asking },
+    { key: "money", label: "Money", href: `/trips/${trip.id}/money`, badge: trip.toConfirm, badgeLabel: "to confirm" },
+    { key: "todo", label: "To do", href: `/trips/${trip.id}/todo`, badge: 0 },
+    { key: "people", label: "Friends", href: `/trips/${trip.id}/people`, badge: trip.asking, badgeLabel: "asking to join" },
   ];
   return (
     <header>
@@ -70,7 +72,7 @@ export function TripHeader({ trip, tab }: { trip: Trip; tab: "plan" | "people" }
         </div>
       </TripHero>
       <nav aria-label="Trip" className="flex gap-7 border-b border-line bg-white px-5">
-        {tabs.map(({ key, label, href, badge }) => (
+        {tabs.map(({ key, label, href, badge, badgeLabel }) => (
           <Link
             key={key}
             href={href}
@@ -82,7 +84,7 @@ export function TripHeader({ trip, tab }: { trip: Trip; tab: "plan" | "people" }
             {badge > 0 && (
               <span className="flex h-5.5 min-w-5.5 items-center justify-center rounded-full bg-brand px-1.5 text-xs font-bold text-white">
                 {badge}
-                <span className="sr-only"> asking to join</span>
+                <span className="sr-only"> {badgeLabel}</span>
               </span>
             )}
           </Link>

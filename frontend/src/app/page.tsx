@@ -91,6 +91,8 @@ function MyTrips() {
 
 const askingText = (n: number) => (n === 1 ? "1 friend is asking to join" : `${n} friends are asking to join`);
 
+const confirmText = (n: number) => (n === 1 ? "1 payment to confirm" : `${n} payments to confirm`);
+
 function NextTrip({ trip }: { trip: Trip }) {
   const link = "flex min-h-14 flex-1 items-center justify-center gap-2 text-[15px] font-semibold hover:bg-soft";
   return (
@@ -114,6 +116,12 @@ function NextTrip({ trip }: { trip: Trip }) {
           {trip.going > 1 ? `${trip.going} going` : "Invite friends"}
         </Link>
       </div>
+      {trip.toConfirm > 0 && (
+        <Link href={`/trips/${trip.id}/money`} className="flex min-h-12 items-center justify-between gap-3 bg-sand px-5 text-[15px] font-semibold">
+          {confirmText(trip.toConfirm)}
+          <Icon path={icons.next} size={18} />
+        </Link>
+      )}
       {trip.asking > 0 && (
         <Link href={`/trips/${trip.id}/people`} className="flex min-h-12 items-center justify-between gap-3 bg-mint px-5 text-[15px] font-semibold text-brand-dark">
           {askingText(trip.asking)}
@@ -142,6 +150,7 @@ function Row({ trip, line, extra }: { trip: Trip; line: string; extra?: string }
         <p className="text-sm text-muted">{line}</p>
         {extra && <p className="mt-0.5 text-sm font-semibold text-brand">{extra}</p>}
         {trip.asking > 0 && <p className="text-sm font-semibold">{askingText(trip.asking)}</p>}
+        {trip.toConfirm > 0 && <p className="text-sm font-semibold">{confirmText(trip.toConfirm)}</p>}
       </div>
       <span className="pr-1.5 text-muted">
         <Icon path={icons.next} size={18} />

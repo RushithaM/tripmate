@@ -5,9 +5,9 @@ import { useParams } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { Guard } from "@/components/guard";
 import { TripHeader } from "@/components/trip-header";
-import { BackLink, Button, ErrorNote, Heading, Loading } from "@/components/ui";
-import { usePeople, usePeopleActions, useTrip } from "@/lib/api";
-import { tripDates } from "@/lib/dates";
+import { BackLink, Button, CopyButton, ErrorNote, Heading, Initial, Loading, Pill } from "@/components/ui";
+import { useMoney, usePeople, usePeopleActions, useTrip } from "@/lib/api";
+import { rupees, tripDates } from "@/lib/dates";
 
 export default function PeoplePage() {
   const { id } = useParams<{ id: string }>();
@@ -74,20 +74,20 @@ function People({ id }: { id: string }) {
           <Name name="You" note="Organiser" />
         </li>
         {approved("in").map((m) => (
-          <Person key={m.id} member={m} actions={actions} />
+          <Person key={m.id} tripId={id} member={m} actions={actions} />
         ))}
       </Group>
       {maybe.length > 0 && (
         <Group title="Maybe">
           {maybe.map((m) => (
-            <Person key={m.id} member={m} actions={actions} />
+            <Person key={m.id} tripId={id} member={m} actions={actions} />
           ))}
         </Group>
       )}
       {no.length > 0 && (
         <Group title="Can’t come">
           {no.map((m) => (
-            <Person key={m.id} member={m} actions={actions} />
+            <Person key={m.id} tripId={id} member={m} actions={actions} />
           ))}
         </Group>
       )}
@@ -107,12 +107,6 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-const Initial = ({ name }: { name: string }) => (
-  <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-mint text-lg font-bold text-brand">
-    {[...name][0]?.toUpperCase()}
-  </span>
-);
-
 const Name = ({ name, note }: { name: string; note?: string }) => (
   <div className="min-w-0 flex-1">
     <p className="text-[17px] font-bold break-words">{name}</p>
@@ -120,13 +114,18 @@ const Name = ({ name, note }: { name: string; note?: string }) => (
   </div>
 );
 
-function Person({ member, actions }: { member: Member; actions: Actions }) {
+function Person({ member, tripId, actions }: { member: Member; tripId: string; actions: Actions }) {
+  const { data: money } = useMoney(tripId);
+  const shares = money?.costs.flatMap((cost) => cost.shares.filter((s) => s.memberId === member.id).map((s) => ({ ...s, amount: cost.amount }))) ?? [];
+  const due = shares.filter((s) => s.status === "unpaid").reduce((sum, s) => sum + s.amount, 0);
+  const says = shares.some((s) => s.status === "said");
   const [asking, setAsking] = useState(false);
   return (
     <li className="flex flex-col gap-3 rounded-2xl bg-white shadow-card px-4 py-2.5">
       <div className="flex min-h-12 items-center gap-3">
         <Initial name={member.name} />
         <Name name={member.name} />
+        {due > 0 ? <Pill look="due">{rupees(due)} due</Pill> : says ? <Pill look="wait">Says paid</Pill> : shares.length > 0 && <Pill look="good">All paid</Pill>}
         {!asking && (
           <button type="button" aria-label={`Remove ${member.name}`} onClick={() => setAsking(true)} className="min-h-11 cursor-pointer px-1 text-[15px] font-bold text-brand hover:text-brand-dark">
             Remove
@@ -140,7 +139,10 @@ function Person({ member, actions }: { member: Member; actions: Actions }) {
             <Button look="danger" disabled={actions.remove.isPending} onClick={() => actions.remove.mutate(member.id)}>
               Remove
             </Button>
-            <Button look="outline" onClick={() => setAsking(false)}>
+            <Button look="outline" onClick={() => {
+                setAsking(false);
+                actions.remove.reset();
+              }}>
               Keep
             </Button>
           </div>
@@ -151,28 +153,11 @@ function Person({ member, actions }: { member: Member; actions: Actions }) {
 }
 
 function ShareLink({ token, text, actions }: { token: string | null; text: string; actions: Actions }) {
-  const [copied, setCopied] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const { share, cancelLink } = actions;
   const url = token ? `${window.location.origin}/j/${token}` : "";
 
-  async function send() {
-    // Phones open their share sheet. Computers without one copy the link.
-    if (navigator.share) {
-      await navigator.share({ text, url }).catch(() => {}); // closing the sheet counts as an error
-      return;
-    }
-    await copy();
-  }
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      // The link is on screen, so it can be copied by hand.
-    }
-  }
+  const send = () => navigator.share({ text, url }).catch(() => {}); // closing the sheet counts as an error
 
   return (
     <section className="flex flex-col gap-3 rounded-3xl bg-sand p-5">
@@ -181,15 +166,15 @@ function ShareLink({ token, text, actions }: { token: string | null; text: strin
         <>
           <p className="text-[15px]">Send this link. Friends see the plan and say if they’re in, then you approve them. They don’t need an account.</p>
           <p className="rounded-xl bg-white px-4 py-3 text-sm break-all select-all">{url}</p>
-          <div className="grid grid-cols-2 gap-2.5">
-            <Button onClick={send}>Share link</Button>
-            <Button look="outline" onClick={copy}>
-              {copied ? "Copied" : "Copy link"}
-            </Button>
+          <div className="flex gap-2.5">
+            {/* Computers without a share sheet only get the copy button. */}
+            {"share" in navigator && (
+              <Button className="flex-1" onClick={send}>
+                Share link
+              </Button>
+            )}
+            <CopyButton text={url} label="Copy link" className="flex-1" />
           </div>
-          <p role="status" className="sr-only">
-            {copied && "Link copied"}
-          </p>
           <ErrorNote error={cancelLink.error} />
           {cancelling ? (
             <div className="flex flex-col gap-3 pt-1">

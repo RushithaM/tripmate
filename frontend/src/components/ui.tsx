@@ -85,3 +85,46 @@ export function Title({ children }: { children: ReactNode }) {
 export function Heading({ children }: { children: ReactNode }) {
   return <h2 className="min-w-0 text-lg leading-snug font-bold break-words">{children}</h2>;
 }
+
+export const Initial = ({ name }: { name: string }) => (
+  <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-mint text-lg font-bold text-brand">
+    {[...name][0]?.toUpperCase()}
+  </span>
+);
+
+const pillLooks = { good: "bg-mint text-brand-dark", wait: "bg-soft text-ink", due: "bg-sand text-ink" };
+export function Pill({ look, children }: { look: keyof typeof pillLooks; children: ReactNode }) {
+  return <span className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[13px] font-semibold ${pillLooks[look]}`}>{children}</span>;
+}
+
+export function TickBox({ done, label, onChange }: { done: boolean; label: string; onChange: (done: boolean) => void }) {
+  return (
+    <button type="button" role="checkbox" aria-checked={done} aria-label={label} onClick={() => onChange(!done)} className="flex size-11 shrink-0 cursor-pointer items-center justify-center">
+      <span className={`flex size-7 items-center justify-center rounded-lg border-2 border-brand text-white ${done ? "bg-brand" : "bg-white"}`}>{done && <Icon path={icons.check} size={17} weight={3} />}</span>
+    </button>
+  );
+}
+
+/** Copies text and says so for a moment. The text should also be on screen, in case the phone refuses. */
+export function CopyButton({ text, label, className = "" }: { text: string; label: string; className?: string }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // It can be copied by hand.
+    }
+  }
+  return (
+    <>
+      <Button look="outline" className={className} onClick={copy}>
+        {copied ? "Copied" : label}
+      </Button>
+      <span role="status" className="sr-only">
+        {copied && "Copied"}
+      </span>
+    </>
+  );
+}

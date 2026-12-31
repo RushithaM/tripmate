@@ -1,4 +1,4 @@
-import type { People, TripDetail, TripInput } from "@tripmate/shared";
+import type { Money, People, Task, TripDetail, TripInput } from "@tripmate/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app";
 import { devAuth } from "../src/auth";
@@ -308,5 +308,130 @@ describe("friends", () => {
     ]);
     expect(attempts.map((r) => r.statusCode)).toEqual(Array(7).fill(404));
     expect((await peopleOf(id)).members).toMatchObject([{ approved: false }]);
+  });
+});
+
+describe("money, tasks and reminders", () => {
+  /** A trip with approved friends, and a way to act as each of them. */
+  const withFriends = async (...names: string[]) => {
+    const id = await newTrip();
+    const token = (await call("POST", `/trips/${id}/share`, asha)).json().shareToken as string;
+    const friends = [];
+    for (const name of names) {
+      const joined = await app.inject({ method: "PUT", url: `/join/${token}`, payload: { name, reply: "in" } });
+      const cookie = String(joined.headers["set-cookie"]).split(";")[0]!;
+      const act = (method: "GET" | "PUT", path = "", payload?: object) =>
+        app.inject({ method, url: `/join/${token}${path}`, headers: { cookie }, ...(payload ? { payload } : {}) });
+      friends.push({ act });
+    }
+    const { members } = (await call("GET", `/trips/${id}/people`, asha)).json() as People;
+    for (const m of members) await call("POST", `/trips/${id}/members/${m.id}/approve`, asha);
+    return { id, token, friends: friends.map((f, i) => ({ ...f, id: members[i]!.id })) };
+  };
+  const hotel = { name: "Hotel advance", amount: 2000, dueDate: "2027-01-05" };
+  const moneyOf = async (id: string) => (await call("GET", `/trips/${id}/money`, asha)).json() as Money;
+
+  it("counts a payment only after the organiser confirms it", async () => {
+    const { id, friends } = await withFriends("Neha", "Rahul");
+    const [neha, rahul] = friends;
+    const costId = (await call("POST", `/trips/${id}/costs`, asha, hotel)).json().id;
+    await call("PUT", "/me/upi", asha, { upiId: "asha@okbank" });
+    expect((await neha!.act("GET")).json()).toMatchObject({ upiId: "asha@okbank", costs: [{ ...hotel, status: "unpaid" }] });
+
+    expect((await neha!.act("PUT", `/costs/${costId}`, { paid: true })).statusCode).toBe(204);
+    expect((await moneyOf(id)).costs[0]!.shares.map((s) => s.status)).toEqual(["said", "unpaid"]);
+    expect((await call("GET", `/trips/${id}`, asha)).json().toConfirm).toBe(1);
+
+    const pay = (memberId: string, paid: boolean) =>
+      call("PUT", `/trips/${id}/costs/${costId}/payments/${memberId}`, asha, { paid });
+    await pay(neha!.id, true);
+    await pay(rahul!.id, true); // cash
+    expect((await moneyOf(id)).costs[0]!.shares.map((s) => s.status)).toEqual(["paid", "paid"]);
+    // A friend can't take back or repeat a confirmed payment.
+    await neha!.act("PUT", `/costs/${costId}`, { paid: false });
+    await neha!.act("PUT", `/costs/${costId}`, { paid: true });
+    expect((await neha!.act("GET")).json().costs[0].status).toBe("paid");
+    await pay(neha!.id, false);
+    expect((await neha!.act("GET")).json().costs[0].status).toBe("unpaid");
+  });
+
+  it("never loses a payment by accident", async () => {
+    const { id, friends } = await withFriends("Neha");
+    const neha = friends[0]!;
+    const costId = (await call("POST", `/trips/${id}/costs`, asha, hotel)).json().id;
+    await neha.act("PUT", `/costs/${costId}`, { paid: true });
+    expect((await call("DELETE", `/trips/${id}/members/${neha.id}`, asha)).statusCode).toBe(409);
+    expect((await call("PUT", `/trips/${id}/costs/${costId}`, asha, { ...hotel, amount: 2500 })).statusCode).toBe(409);
+    expect((await call("PUT", `/trips/${id}/costs/${costId}`, asha, { ...hotel, name: "Hotel" })).json().name).toBe("Hotel");
+    // Dropping out keeps the payment on both sides, and owes nothing new.
+    await call("POST", `/trips/${id}/costs`, asha, { ...hotel, name: "Train" });
+    await neha.act("PUT", "", { name: "Neha", reply: "no" });
+    expect((await moneyOf(id)).costs.map((c) => c.shares.length)).toEqual([1, 0]);
+    expect((await neha.act("GET")).json().costs).toHaveLength(1);
+    // Deleting the whole trip still works.
+    expect((await call("DELETE", `/trips/${id}`, asha)).statusCode).toBe(204);
+  });
+
+  it("gives tasks to people, and lets friends tick only their own", async () => {
+    const { id, friends } = await withFriends("Aman", "Neha");
+    const [aman, neha] = friends;
+    const add = (name: string, memberId: string | null, dueDate: string | null = null) =>
+      call("POST", `/trips/${id}/tasks`, asha, { name, memberId, dueDate });
+    await add("Bring the speaker", neha!.id);
+    await add("Rent two scooters", aman!.id, "2027-01-20");
+    await add("Book return train", null, "2027-01-05");
+    const list = async () => (await call("GET", `/trips/${id}/tasks`, asha)).json() as Task[];
+    expect((await list()).map((t) => [t.name, t.memberName])).toEqual([
+      ["Book return train", null],
+      ["Rent two scooters", "Aman"],
+      ["Bring the speaker", "Neha"],
+    ]);
+    const mine = (await aman!.act("GET")).json().tasks;
+    expect(mine).toMatchObject([{ name: "Rent two scooters", done: false }]);
+    expect((await neha!.act("PUT", `/tasks/${mine[0].id}`, { done: true })).statusCode).toBe(404);
+    expect((await aman!.act("PUT", `/tasks/${mine[0].id}`, { done: true })).statusCode).toBe(204);
+    expect((await list()).at(-1)).toMatchObject({ name: "Rent two scooters", done: true });
+    // A removed person's tasks come back to the organiser.
+    await call("DELETE", `/trips/${id}/members/${neha!.id}`, asha);
+    expect((await list()).find((t) => t.name === "Bring the speaker")?.memberId).toBeNull();
+  });
+
+  it("keeps money and tasks from people who aren't approved", async () => {
+    const { id, token, friends } = await withFriends("Neha");
+    const costId = (await call("POST", `/trips/${id}/costs`, asha, hotel)).json().id;
+    await call("PUT", "/me/upi", asha, { upiId: "asha@okbank" });
+    const stranger = await app.inject({ method: "GET", url: `/join/${token}` });
+    expect(stranger.json()).toMatchObject({ upiId: null, costs: [], tasks: [] });
+    const asked = await app.inject({ method: "PUT", url: `/join/${token}`, payload: { name: "X", reply: "in" } });
+    const cookie = String(asked.headers["set-cookie"]).split(";")[0]!;
+    const early = await app.inject({ method: "PUT", url: `/join/${token}/costs/${costId}`, headers: { cookie }, payload: { paid: true } });
+    expect(early.statusCode).toBe(403);
+
+    const other = await newTrip(ravi);
+    const mine = friends[0]!.id;
+    const attempts = await Promise.all([
+      call("GET", `/trips/${id}/money`, ravi),
+      call("POST", `/trips/${id}/costs`, ravi, hotel),
+      call("DELETE", `/trips/${other}/costs/${costId}`, ravi),
+      call("PUT", `/trips/${other}/costs/${costId}/payments/${mine}`, ravi, { paid: true }),
+      call("GET", `/trips/${id}/tasks`, ravi),
+      call("POST", `/trips/${other}/reminders`, ravi, { costId, memberIds: [mine] }),
+      call("GET", `/trips/${id}/reminders`, ravi),
+    ]);
+    expect(attempts.map((r) => r.statusCode)).toEqual(Array(7).fill(404));
+    expect((await call("POST", `/trips/${other}/tasks`, ravi, { name: "X", memberId: mine, dueDate: null })).statusCode).toBe(400);
+  });
+
+  it("notes when a reminder was opened", async () => {
+    const { id, friends } = await withFriends("Rahul");
+    const costId = (await call("POST", `/trips/${id}/costs`, asha, hotel)).json().id;
+    const body = { costId, memberIds: [friends[0]!.id] };
+    expect((await call("POST", `/trips/${id}/reminders`, asha, body)).statusCode).toBe(204);
+    expect((await call("GET", `/trips/${id}/reminders`, asha)).json()).toMatchObject([{ costId, taskId: null, memberId: friends[0]!.id }]);
+    expect((await call("POST", `/trips/${id}/reminders`, asha, { memberIds: body.memberIds })).statusCode).toBe(400);
+  });
+
+  it.each(["not a upi id", "name@", "a b@bank"])("refuses “%s” as a UPI ID", async (upiId) => {
+    expect((await call("PUT", "/me/upi", asha, { upiId })).statusCode).toBe(400);
   });
 });
