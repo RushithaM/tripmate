@@ -57,9 +57,12 @@ export const stopPatch = z
   .refine((patch) => Object.keys(patch).length > 0, "Nothing to change");
 export type StopPatch = z.infer<typeof stopPatch>;
 
+/** Wikimedia serves full pictures from the first address and resized ones from the second. */
+export const isWikimediaImage = (url: string) => /^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(url);
+
 /** A freely licensed photo on Wikimedia Commons, with the credit its licence asks for. */
 export const photo = z.object({
-  url: z.string().max(1000).startsWith("https://upload.wikimedia.org/"),
+  url: z.string().max(1000).refine(isWikimediaImage, "Only Wikimedia photos can be saved"),
   page: z.string().max(1000).startsWith("https://commons.wikimedia.org/"),
   author: z.string().trim().min(1).max(200),
   license: z.string().trim().min(1).max(100),

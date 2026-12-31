@@ -15,6 +15,13 @@
       "when": 1798709809955,
       "tag": "0001_friends_and_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798710708898,
+      "tag": "0002_look_for_photos_again",
+      "breakpoints": true
     }
   ]
 }

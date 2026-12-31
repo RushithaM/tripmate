@@ -1,4 +1,4 @@
-import { kilometres, looksLikePhoto, pageTitles, type Photo, type Point } from "@tripmate/shared";
+import { isWikimediaImage, kilometres, looksLikePhoto, pageTitles, type Photo, type Point } from "@tripmate/shared";
 
 const API = "https://en.wikipedia.org/w/api.php";
 /** A place further than this from the trip is a different place with the same name. */
@@ -65,9 +65,9 @@ async function findPhotos(files: string[]) {
     const plain = (title: string) => title.replace(/^File:/, "").replace(/_/g, " ");
     for (const { title, imageinfo } of query?.pages ?? []) {
       const info = imageinfo?.[0];
-      const url = info?.thumburl ?? info?.url;
+      const url = (info?.thumburl ?? info?.url)?.split("?")[0]; // drop tracking details
       const license = plainText(info?.extmetadata?.LicenseShortName?.value).slice(0, 100);
-      if (!url?.startsWith("https://upload.wikimedia.org/") || !info?.descriptionurl?.startsWith("https://commons.wikimedia.org/") || !license) continue;
+      if (!url || !isWikimediaImage(url) || !info?.descriptionurl?.startsWith("https://commons.wikimedia.org/") || !license) continue;
       const licenseUrl = info.extmetadata?.LicenseUrl?.value?.replace(/^(http:)?\/\//, "https://");
       found.set(plain(title), {
         url,

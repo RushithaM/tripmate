@@ -177,9 +177,15 @@ describe("photos", () => {
     expect(await read()).toMatchObject({ photo: null, photoChecked: false, stops: [{ photo: null, photoChecked: false }] });
   });
 
+  it("accepts both of Wikimedia's picture addresses", async () => {
+    const id = await newTrip();
+    const resized = { ...aPhoto, url: aPhoto.url.replace("upload.", "thumb.") };
+    expect((await call("PUT", `/trips/${id}/photo`, asha, { name: "Goa", photo: resized })).statusCode).toBe(204);
+  });
+
   it("refuses pictures from anywhere else, and other people's trips", async () => {
     const id = await newTrip();
-    const bad = { ...aPhoto, url: "https://example.com/x.jpg" };
+    const bad = { ...aPhoto, url: "https://thumb.wikimedia.org.example.com/x.jpg" };
     expect((await call("PUT", `/trips/${id}/photo`, asha, { name: "Goa", photo: bad })).statusCode).toBe(400);
     expect((await call("PUT", `/trips/${id}/photo`, ravi, { name: "Goa", photo: aPhoto })).statusCode).toBe(404);
   });
