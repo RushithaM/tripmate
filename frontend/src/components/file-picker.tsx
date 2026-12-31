@@ -2,10 +2,12 @@
 
 import { Icon, icons } from "./ui";
 
-export function FilePicker({ label, file, accept = "application/pdf,image/*", onChoose }: { label: string; file: File | null; accept?: string; onChoose: (file: File) => void }) {
+export function FilePicker({ label, icon = icons.upload, file, accept = "application/pdf,image/*", onChoose }: { label: string; icon?: string; file: File | null; accept?: string; onChoose: (file: File) => void }) {
   return (
-    <label className="flex min-h-14 cursor-pointer items-center justify-center gap-2.5 rounded-2xl border border-dashed border-edge bg-soft p-4 text-center text-[15px] font-semibold has-focus-visible:outline-2 has-focus-visible:outline-brand">
-      <Icon path={file ? icons.check : icons.upload} size={20} />
+    <label className="flex min-h-19 cursor-pointer items-center gap-3.5 rounded-3xl border-[1.5px] border-dashed border-edge px-4 py-3 text-[15px] font-semibold hover:bg-soft has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-label">
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-label">
+        <Icon path={file ? icons.check : icon} size={20} />
+      </span>
       <span className="min-w-0 break-all">{file ? file.name : label}</span>
       <input
         type="file"

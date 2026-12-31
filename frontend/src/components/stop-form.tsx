@@ -2,30 +2,9 @@
 
 import { type Stop, type StopInput, stopInput } from "@tripmate/shared";
 import { type FormEvent, useState } from "react";
-import { EditPhoto } from "./picture";
-import { Button, ErrorNote, Field, inputStyles } from "./ui";
+import { Button, ErrorNote, Field, icons, inputStyles, Select } from "./ui";
 
-export function StopForm({
-  tripId,
-  stop,
-  day,
-  dayLabels,
-  busy,
-  error,
-  onSubmit,
-  onCancel,
-  onDelete,
-}: {
-  tripId: string;
-  stop?: Stop;
-  day: number;
-  dayLabels: string[];
-  busy: boolean;
-  error: Error | null;
-  onSubmit: (input: StopInput) => void;
-  onCancel: () => void;
-  onDelete?: () => void;
-}) {
+export function StopForm({ stop, day, dayLabels, busy, error, onSubmit }: { stop?: Stop; day: number; dayLabels: string[]; busy: boolean; error: Error | null; onSubmit: (input: StopInput) => void }) {
   const [name, setName] = useState(stop?.name ?? "");
   const [time, setTime] = useState(stop?.time ?? "");
   const [onDay, setOnDay] = useState(stop?.day ?? day);
@@ -39,39 +18,28 @@ export function StopForm({
   }
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-4 rounded-2xl bg-white p-4 shadow-card">
+    <form onSubmit={submit} noValidate className="flex flex-col gap-5.5">
       <Field label="Place or activity">
-        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Fort Aguada" className={inputStyles} />
+        <input autoFocus={!stop} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Fort Aguada" className={inputStyles} />
       </Field>
-      <div className="grid grid-cols-[1.3fr_1fr] gap-3">
+      <div className="grid grid-cols-2 gap-2.5">
         <Field label="Time (optional)">
           <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={inputStyles} />
         </Field>
         <Field label="Day">
-          <select value={onDay} onChange={(e) => setOnDay(Number(e.target.value))} className={inputStyles}>
+          <Select value={onDay} onChange={(e) => setOnDay(Number(e.target.value))}>
             {dayLabels.map((label, i) => (
               <option key={label} value={i + 1}>
                 {label}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
       </div>
-      {stop && <EditPhoto tripId={tripId} stopId={stop.id} name={stop.name} photo={stop.photo} />}
       <ErrorNote error={problem ?? error} />
-      <div className="grid grid-cols-2 gap-3">
-        <Button type="submit" disabled={busy}>
-          {stop ? "Save" : "Add"}
-        </Button>
-        <Button look="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-      {onDelete && (
-        <Button look="danger" disabled={busy} onClick={onDelete}>
-          Remove from plan
-        </Button>
-      )}
+      <Button type="submit" icon={stop ? undefined : icons.plus} disabled={busy}>
+        {busy ? "Saving…" : stop ? "Save changes" : "Add to the plan"}
+      </Button>
     </form>
   );
 }

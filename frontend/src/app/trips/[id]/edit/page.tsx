@@ -1,61 +1,48 @@
 "use client";
 
-import { useParams, useRouter } from "next/navigation";
+import type { Trip } from "@tripmate/shared";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Guard } from "@/components/guard";
+import { artOfCover, EditPhoto, PhotoCredits } from "@/components/picture";
 import { TripForm } from "@/components/trip-form";
-import { BackLink, Button, ErrorNote, Loading, Title } from "@/components/ui";
-import { useDeleteTrip, useSaveTrip, useTrip } from "@/lib/api";
+import { TripPage } from "@/components/trip-page";
+import { Back, Button, Headline, screenStyles, Sureness } from "@/components/ui";
+import { useDeleteTrip, useSaveTrip } from "@/lib/api";
 
 export default function EditTripPage() {
-  const { id } = useParams<{ id: string }>();
-  return (
-    <Guard>
-      <EditTrip id={id} />
-    </Guard>
-  );
+  return <TripPage>{(trip) => <EditTrip trip={trip} />}</TripPage>;
 }
 
-function EditTrip({ id }: { id: string }) {
+function EditTrip({ trip }: { trip: Trip }) {
   const router = useRouter();
-  const { data: trip, error } = useTrip(id);
-  const save = useSaveTrip(id);
-  const remove = useDeleteTrip(id);
+  const save = useSaveTrip(trip.id);
+  const remove = useDeleteTrip(trip.id);
   const [confirming, setConfirming] = useState(false);
-
-  if (!trip) return error ? <div className="p-5"><BackLink href="/" /><ErrorNote error={error} /></div> : <Loading />;
+  const plan = `/trips/${trip.id}`;
 
   return (
-    <div className="flex flex-col gap-5 px-5 pt-6 pb-10">
-      <BackLink href={`/trips/${id}`} label="Back to the trip" />
-      <Title>Edit trip</Title>
-      <TripForm
-        trip={trip}
-        submitLabel="Save changes"
-        busy={save.isPending}
-        error={save.error}
-        onSubmit={(input) => save.mutate(input, { onSuccess: () => router.replace(`/trips/${id}`) })}
-      />
-      <section className="mt-4 flex flex-col gap-3 border-t border-line pt-6">
-        {confirming ? (
-          <>
-            <p className="font-semibold">Delete {trip.place} and its whole plan? This can’t be undone.</p>
-            <ErrorNote error={remove.error} />
-            <div className="grid grid-cols-2 gap-3">
-              <Button look="danger" disabled={remove.isPending} onClick={() => remove.mutate(undefined, { onSuccess: () => router.replace("/") })}>
-                Delete trip
-              </Button>
-              <Button look="outline" onClick={() => setConfirming(false)}>
-                Keep it
-              </Button>
-            </div>
-          </>
-        ) : (
-          <Button look="danger" onClick={() => setConfirming(true)}>
-            Delete trip
-          </Button>
-        )}
-      </section>
+    <div className={`${screenStyles} pb-8`}>
+      <Back to={plan} label="Back to the trip" />
+      <EditPhoto tripId={trip.id} stopId={null} name={trip.place} photo={trip.photo} shown={trip.photo} art={artOfCover(trip.cover)} className="h-47.5" />
+      <Headline>
+        Change your <em>{trip.place}</em> trip
+      </Headline>
+      <TripForm trip={trip} busy={save.isPending} error={save.error} onSubmit={(input) => save.mutate(input, { onSuccess: () => router.replace(plan) })} />
+      {confirming ? (
+        <Sureness
+          question={`Delete ${trip.place} and its whole plan, costs and documents? This can’t be undone.`}
+          error={remove.error}
+          yes="Delete trip"
+          busy={remove.isPending}
+          onYes={() => remove.mutate(undefined, { onSuccess: () => router.replace("/") })}
+          onNo={() => setConfirming(false)}
+        />
+      ) : (
+        <Button look="dangerText" onClick={() => setConfirming(true)}>
+          Delete trip
+        </Button>
+      )}
+      <PhotoCredits items={[{ name: trip.place, photo: trip.photo }]} />
     </div>
   );
 }

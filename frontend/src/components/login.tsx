@@ -8,11 +8,38 @@ import { Button, ErrorNote, Field, inputStyles } from "./ui";
 
 type View = "login" | "signup" | "forgot" | "dev";
 
-const words: Record<View, { title: string; intro: string | null; submit: string }> = {
-  login: { title: "Every trip,\nin one place", intro: null, submit: "Log in" },
-  signup: { title: "Create your account", intro: "Your trips are private to you.", submit: "Create account" },
-  forgot: { title: "Reset your password", intro: "We’ll email you a link to choose a new one.", submit: "Send link" },
-  dev: { title: "Every trip,\nin one place", intro: null, submit: "Continue" },
+const everyTrip = (
+  <>
+    Every trip,
+    <br />
+    in <em>one place</em>
+  </>
+);
+const words: Record<View, { title: ReactNode; intro: string | null; submit: string }> = {
+  login: { title: everyTrip, intro: null, submit: "Log in" },
+  signup: {
+    title: (
+      <>
+        Bring your
+        <br />
+        <em>friends</em> along
+      </>
+    ),
+    intro: "Your trips are private to you.",
+    submit: "Create account",
+  },
+  forgot: {
+    title: (
+      <>
+        Forgot your
+        <br />
+        <em>password</em>?
+      </>
+    ),
+    intro: "We’ll email you a link to choose a new one.",
+    submit: "Send link",
+  },
+  dev: { title: everyTrip, intro: null, submit: "Continue" },
 };
 
 /** Runs a form's action once at a time, and keeps its error. */
@@ -68,26 +95,26 @@ export function Login() {
     <Screen {...words[view]} onSubmit={form.onSubmit}>
       <ErrorNote error={form.error ?? (brokenLink && view === "login" && !notice ? "That email link has expired or was already used. Log in, or ask for a new link." : null)} />
       {notice && (
-        <p role="status" className="rounded-2xl bg-soft p-4 text-[15px]">
+        <p role="status" className="rounded-3xl bg-cream p-4 text-[15px]">
           {notice}
         </p>
       )}
       {(view === "signup" || view === "dev") && (
         <Field label="Your name" hint={view === "dev" ? "Test login, for development only." : undefined}>
-          <input required maxLength={80} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={inputStyles} />
+          <input required maxLength={80} autoComplete="name" placeholder="Name your friends know" value={name} onChange={(e) => setName(e.target.value)} className={inputStyles} />
         </Field>
       )}
       {view !== "dev" && (
         <Field label="Email">
-          <input required type="email" autoComplete="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} className={inputStyles} />
+          <input required type="email" autoComplete="email" autoCapitalize="none" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className={inputStyles} />
         </Field>
       )}
       {(view === "login" || view === "signup") && <PasswordField isNew={view === "signup"} value={password} onChange={setPassword} />}
-      <Button type="submit" disabled={form.busy}>
+      <Button look="dark" type="submit" disabled={form.busy}>
         {form.busy ? "One moment…" : words[view].submit}
       </Button>
       {view === "login" && (
-        <div className="flex justify-between">
+        <div className="grid grid-cols-2 gap-2.5">
           <TextButton onClick={() => go("signup")}>Create account</TextButton>
           <TextButton onClick={() => go("forgot")}>Forgot password?</TextButton>
         </div>
@@ -103,10 +130,18 @@ export function NewPassword() {
   const [password, setPassword] = useState("");
   const form = useSubmit(() => session.setPassword(password));
   return (
-    <Screen title="Choose a new password" intro="You’ll use it the next time you log in." onSubmit={form.onSubmit}>
+    <Screen
+      title={
+        <>
+          Choose a new
+          <br />
+          <em>password</em>
+        </>
+      }
+      intro="You’ll use it the next time you log in." onSubmit={form.onSubmit}>
       <ErrorNote error={form.error} />
       <PasswordField isNew value={password} onChange={setPassword} />
-      <Button type="submit" disabled={form.busy}>
+      <Button look="dark" type="submit" disabled={form.busy}>
         {form.busy ? "Saving…" : "Save password"}
       </Button>
       <TextButton onClick={() => void session.signOut()}>Cancel</TextButton>
@@ -114,22 +149,18 @@ export function NewPassword() {
   );
 }
 
-function Screen({ title, intro, onSubmit, children }: { title: string; intro: string | null; onSubmit: (event: FormEvent) => void; children: ReactNode }) {
+function Screen({ title, intro, onSubmit, children }: { title: ReactNode; intro: string | null; onSubmit: (event: FormEvent) => void; children: ReactNode }) {
   return (
     <form onSubmit={onSubmit} className="flex min-h-dvh flex-col">
-      <header className="relative h-[min(48dvh,420px)] shrink-0 text-white">
+      <header className="relative h-[min(48dvh,400px)] shrink-0 overflow-hidden rounded-bl-[150px] text-white">
         <Picture photo={welcomePhoto} art="/art/goa.svg" first className="size-full" />
-        <div className="scrim absolute inset-0 flex flex-col justify-end gap-3 px-6 pb-13">
-          <p className="flex items-center gap-2.5">
-            <img src="/icon.svg" alt="" className="size-9 rounded-[10px]" />
-            <span className="text-lg font-bold">Tripmate</span>
-          </p>
-          <h1 className="text-[32px] leading-[1.15] font-bold whitespace-pre-line">{title}</h1>
-        </div>
+        <div className="scrim absolute inset-0" />
+        <p className="absolute top-[calc(env(safe-area-inset-top)+2rem)] left-6 text-[17px] font-semibold tracking-[0.14em] text-night">TRIPMATE</p>
+        <h1 className="absolute right-6 bottom-8 left-21 text-right text-4xl leading-[1.18] font-medium tracking-[-0.02em] [&_em]:text-glow">{title}</h1>
       </header>
-      <div className="relative -mt-7 flex flex-1 flex-col gap-3.5 rounded-t-[28px] bg-ground px-6 pt-7 pb-8">
-        {intro && <p className="text-muted">{intro}</p>}
-        <div className="flex flex-col gap-3.5 pt-1">{children}</div>
+      <div className="flex flex-1 flex-col gap-4 px-6 pt-7 pb-6">
+        {intro && <p className="text-[15px] text-muted">{intro}</p>}
+        {children}
         <div className="mt-auto">
           <PhotoCredits items={[{ name: "Sunset", photo: welcomePhoto }]} />
         </div>
@@ -155,10 +186,8 @@ function PasswordField({ isNew, value, onChange }: { isNew: boolean; value: stri
   );
 }
 
-function TextButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} className="min-h-11 cursor-pointer text-[15px] font-bold text-brand hover:text-brand-dark">
-      {children}
-    </button>
-  );
-}
+const TextButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => (
+  <Button look="text" className="px-1!" onClick={onClick}>
+    {children}
+  </Button>
+);

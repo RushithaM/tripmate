@@ -2,14 +2,13 @@
 
 import type { Trip } from "@tripmate/shared";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { HomeBar } from "@/components/bottom-bar";
 import { Guard } from "@/components/guard";
 import { artOfCover, PhotoCredits, Picture } from "@/components/picture";
-import { TripHero } from "@/components/trip-header";
-import { Button, ErrorNote, Heading, Icon, icons, Loading, Title } from "@/components/ui";
-import { useFindPhotos, useTrips } from "@/lib/api";
-import { countdown, shortTripDates, today, tripDates } from "@/lib/dates";
-import { useSession } from "@/lib/session";
+import { ErrorNote, Filters, Headline, Icon, icons, initialOf, Loading, screenStyles, Strip } from "@/components/ui";
+import { useFindPhotos, useMe, useTrips } from "@/lib/api";
+import { daysAway, pillDates, today, tripDates } from "@/lib/dates";
 
 export default function Home() {
   return (
@@ -19,142 +18,182 @@ export default function Home() {
   );
 }
 
+type Shown = "upcoming" | "ideas" | "past";
+const filters: { value: Shown; label: string; icon: string }[] = [
+  { value: "upcoming", label: "Upcoming", icon: icons.calendar },
+  { value: "ideas", label: "Ideas", icon: icons.bulb },
+  { value: "past", label: "Past", icon: icons.clock },
+];
+const empty: Record<Shown, string> = {
+  upcoming: "Trips with dates show here.",
+  ideas: "Somewhere you’d like to go one day? Add it without dates and it waits here.",
+  past: "Trips move here once they’re over.",
+};
+const numbers = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
 function MyTrips() {
-  const { signOut } = useSession();
   const { data: trips, error, refetch } = useTrips();
+  const { me } = useMe();
+  const [shown, setShown] = useState<Shown>("upcoming");
   useFindPhotos(trips);
   if (!trips && !error) return <Loading />;
 
   const now = today();
   const all = trips ?? [];
-  const [next, ...later] = all.filter((t) => t.endDate && t.endDate >= now);
-  const ideas = all.filter((t) => !t.endDate);
-  const past = all.filter((t) => t.endDate && t.endDate < now).reverse();
-  const years = [...new Set(later.map((t) => t.startDate!.slice(0, 4)))];
+  const groups: Record<Shown, Trip[]> = {
+    upcoming: all.filter((t) => t.endDate && t.endDate >= now),
+    ideas: all.filter((t) => !t.endDate),
+    past: all.filter((t) => t.endDate && t.endDate < now).reverse(),
+  };
+  const [next, ...later] = groups.upcoming;
+  const list = shown === "upcoming" ? later : groups[shown];
 
   return (
-    <div className="flex min-h-dvh flex-col gap-7 px-5 pt-8 pb-6">
-      <header className="-mb-2 flex items-center justify-between gap-3">
-        <Title>My trips</Title>
-        <Link href="/trips/new" className="flex min-h-11 items-center gap-1.5 rounded-full bg-mint pr-4.5 pl-3.5 text-[15px] font-bold text-brand hover:bg-line">
-          <Icon path={icons.plus} size={18} weight={2.5} />
-          Add trip
+    <div className={`${screenStyles} gap-5! pb-32`}>
+      <div className="flex items-center justify-between">
+        <span className="text-[17px] font-semibold tracking-[0.14em]">TRIPMATE</span>
+        <Link href="/profile" aria-label="Your profile" className="flex size-11.5 items-center justify-center rounded-full bg-cream text-[17px] font-semibold hover:bg-trail">
+          {me.data ? initialOf(me.data.name) : <Icon path={icons.person} size={20} />}
         </Link>
-      </header>
+      </div>
 
-      {error && !trips && <ErrorNote error={error} onRetry={() => refetch()} />}
-
-      {trips?.length === 0 && (
-        <section className="overflow-hidden rounded-3xl bg-white shadow-card">
-          <Picture photo={null} art="/art/goa.svg" className="h-56 w-full" />
-          <div className="flex flex-col gap-1.5 p-5">
-            <Heading>Where to first?</Heading>
-            <p className="text-muted">Add a trip with dates, or save a place as an idea for later.</p>
+      {error && !trips ? (
+        <ErrorNote error={error} onRetry={() => refetch()} />
+      ) : (
+        <>
+          <Welcome next={next} later={later.length} now={now} />
+          <Link href="/trips/new" className="flex h-15 items-center gap-2.5 rounded-full bg-white pr-1.5 pl-4.5 shadow-card hover:bg-soft">
+            <span className="text-label">
+              <Icon path={icons.pin} size={20} />
+            </span>
+            <span className="flex-1 text-[15px] text-muted">Where to next?</span>
+            <span className="flex size-11.5 items-center justify-center rounded-full bg-night text-white">
+              <Icon path={icons.arrow} size={20} />
+            </span>
+          </Link>
+          <Filters label="Which trips" options={filters} value={shown} onChange={setShown} />
+          <div className="flex flex-col gap-3">
+            {shown === "upcoming" && next && <NextTrip trip={next} now={now} />}
+            {shown === "upcoming" && groups.upcoming.map((trip) => <Waiting key={trip.id} trip={trip} />)}
+            {groups[shown].length === 0 && <p className="py-3 text-[15px] text-muted">{empty[shown]}</p>}
+            {list.length > 0 && (
+              <div className="grid grid-cols-2 gap-3">
+                {list.map((trip, i) => (
+                  <SmallTrip key={trip.id} trip={trip} now={now} wide={i === list.length - 1 && list.length % 2 === 1} />
+                ))}
+              </div>
+            )}
           </div>
-        </section>
+          <PhotoCredits items={all.map((t) => ({ name: t.place, photo: t.photo }))} />
+        </>
       )}
-
-      {next && <NextTrip trip={next} />}
-      {years.map((year) => (
-        <Group key={year} title={`Later in ${year}`}>
-          {later
-            .filter((t) => t.startDate!.startsWith(year))
-            .map((trip) => (
-              <Row key={trip.id} trip={trip} line={shortTripDates(trip)} extra={countdown(trip, now)} />
-            ))}
-        </Group>
-      ))}
-      {ideas.length > 0 && (
-        <Group title="Ideas, no dates yet">
-          {ideas.map((trip) => (
-            <Row key={trip.id} trip={trip} line="Add dates" />
-          ))}
-        </Group>
-      )}
-      {past.length > 0 && (
-        <Group title="Past trips">
-          {past.map((trip) => (
-            <Row key={trip.id} trip={trip} line={tripDates(trip)} />
-          ))}
-        </Group>
-      )}
-
-      <footer className="mt-auto flex flex-col">
-        <PhotoCredits items={all.map((t) => ({ name: t.place, photo: t.photo }))} />
-        <Button look="text" onClick={signOut}>
-          Log out
-        </Button>
-      </footer>
+      <HomeBar current="trips" />
     </div>
   );
 }
 
-const askingText = (n: number) => (n === 1 ? "1 friend is asking to join" : `${n} friends are asking to join`);
-
-const confirmText = (n: number) => (n === 1 ? "1 payment to confirm" : `${n} payments to confirm`);
-
-function NextTrip({ trip }: { trip: Trip }) {
-  const link = "flex min-h-14 flex-1 items-center justify-center gap-2 text-[15px] font-semibold hover:bg-soft";
+function Welcome({ next, later, now }: { next: Trip | undefined; later: number; now: string }) {
+  if (!next) {
+    return (
+      <Headline big note="Add a place to start planning, with or without dates.">
+        Where to <em>first</em>?
+      </Headline>
+    );
+  }
+  const days = daysAway(next, now)!;
+  const note = later === 0 ? "Everything for it is in one place." : `${numbers[later] ?? later} more ${later === 1 ? "trip is" : "trips are"} lined up after it.`;
   return (
-    <section aria-label="Next trip" className="overflow-hidden rounded-3xl bg-white shadow-card">
-      <Link href={`/trips/${trip.id}`} aria-label={`Open ${trip.place}`} className="block">
-        <TripHero trip={trip} className="h-76">
-          <span className="absolute top-4 left-4 rounded-full bg-mint px-3 py-1.5 text-[13px] font-bold text-brand-dark">Next trip</span>
-        </TripHero>
-      </Link>
-      <div className="flex divide-x divide-line">
-        <Link href={`/trips/${trip.id}`} className={link}>
-          <span className="text-brand">
-            <Icon path={icons.calendar} size={20} />
+    <Headline big note={note}>
+      {days > 1 ? (
+        <>
+          {next.place} is only <em>{days} days</em> away
+        </>
+      ) : days === 1 ? (
+        <>
+          {next.place} starts <em>tomorrow</em>
+        </>
+      ) : days === 0 ? (
+        <>
+          {next.place} starts <em>today</em>
+        </>
+      ) : (
+        <>
+          You’re on your <em>{next.place}</em> trip
+        </>
+      )}
+    </Headline>
+  );
+}
+
+/** A trip's photo as a card that opens it. */
+function PhotoCard({ trip, first, className, children }: { trip: Trip; first?: boolean; className: string; children: ReactNode }) {
+  return (
+    <Link href={`/trips/${trip.id}`} aria-label={`Open ${trip.place}`} className={`relative block overflow-hidden rounded-[28px] text-white ${className}`}>
+      <Picture photo={trip.photo} art={artOfCover(trip.cover)} first={first} className="size-full" />
+      <span className="scrim absolute inset-0" />
+      {children}
+    </Link>
+  );
+}
+
+function NextTrip({ trip, now }: { trip: Trip; now: string }) {
+  const friends = trip.friends ?? []; // missing from trips saved on the phone by an older version
+  const extra = friends.length - 3;
+  const face = "flex size-9.5 items-center justify-center rounded-full border-2 border-white text-sm font-semibold";
+  return (
+    <PhotoCard trip={trip} first className="h-57.5">
+      <span className="absolute top-3.5 left-3.5 flex h-8.5 items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-bold tracking-wider text-label uppercase">
+        <Icon path={icons.case} size={16} />
+        {trip.startDate! <= now ? "On now" : "Next trip"}
+      </span>
+      <span className="absolute inset-x-5 bottom-4.5 flex items-end justify-between gap-3">
+        <span className="min-w-0">
+          <span className="line-clamp-2 text-[28px] leading-[1.2] font-semibold break-words">{trip.place}</span>
+          <span className="mt-0.5 block text-[15px]">{tripDates(trip)}</span>
+        </span>
+        {friends.length > 0 && (
+          <span aria-hidden="true" className="flex shrink-0 -space-x-2.5">
+            {friends.slice(0, 3).map((name, i) => (
+              <span key={i} className={`${face} bg-cream text-ink`}>
+                {initialOf(name)}
+              </span>
+            ))}
+            {extra > 0 && <span className={`${face} bg-night text-[13px]`}>+{extra}</span>}
           </span>
-          Plan
-        </Link>
-        <Link href={`/trips/${trip.id}/people`} className={link}>
-          <span className="text-brand">
-            <Icon path={icons.people} size={20} />
-          </span>
-          {trip.going > 1 ? `${trip.going} going` : "Invite friends"}
-        </Link>
-      </div>
+        )}
+      </span>
+    </PhotoCard>
+  );
+}
+
+function SmallTrip({ trip, now, wide }: { trip: Trip; now: string; wide: boolean }) {
+  const days = daysAway(trip, now);
+  const line = days === null ? "No dates yet" : days > 0 ? `${pillDates(trip)}, ${days} days` : tripDates(trip);
+  return (
+    <PhotoCard trip={trip} className={wide ? "col-span-2 h-30" : "h-34.5"}>
+      <span className="absolute inset-x-3.5 bottom-3">
+        <span className="line-clamp-2 text-[19px] leading-[1.2] font-semibold break-words">{trip.place}</span>
+        <span className="mt-0.5 block text-[13px] text-glow-soft">{line}</span>
+      </span>
+    </PhotoCard>
+  );
+}
+
+/** What waits for the organiser on a trip: payments to check and friends to approve. */
+function Waiting({ trip }: { trip: Trip }) {
+  return (
+    <>
       {trip.toConfirm > 0 && (
-        <Link href={`/trips/${trip.id}/money`} className="flex min-h-12 items-center justify-between gap-3 bg-sand px-5 text-[15px] font-semibold">
-          {confirmText(trip.toConfirm)}
-          <Icon path={icons.next} size={18} />
-        </Link>
+        <Strip
+          icon={icons.rupee}
+          href={`/trips/${trip.id}/money`}
+          title={trip.toConfirm === 1 ? "1 payment to confirm" : `${trip.toConfirm} payments to confirm`}
+          note={trip.toConfirm === 1 && trip.saysPaid ? `${trip.saysPaid} says they paid for ${trip.place}` : `For ${trip.place}`}
+        />
       )}
       {trip.asking > 0 && (
-        <Link href={`/trips/${trip.id}/people`} className="flex min-h-12 items-center justify-between gap-3 bg-mint px-5 text-[15px] font-semibold text-brand-dark">
-          {askingText(trip.asking)}
-          <Icon path={icons.next} size={18} />
-        </Link>
+        <Strip icon={icons.people} href={`/trips/${trip.id}/people`} title={trip.asking === 1 ? "1 friend wants to join" : `${trip.asking} friends want to join`} note={`For ${trip.place}`} />
       )}
-    </section>
-  );
-}
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-3">
-      <Heading>{title}</Heading>
-      {children}
-    </section>
-  );
-}
-
-function Row({ trip, line, extra }: { trip: Trip; line: string; extra?: string }) {
-  return (
-    <Link href={`/trips/${trip.id}`} className="flex items-center gap-4 rounded-2xl bg-white p-2.5 shadow-card hover:bg-soft">
-      <Picture photo={trip.photo} art={artOfCover(trip.cover)} small className="size-19 rounded-xl" />
-      <div className="min-w-0 flex-1">
-        <h3 className="text-[17px] font-bold break-words">{trip.place}</h3>
-        <p className="text-sm text-muted">{line}</p>
-        {extra && <p className="mt-0.5 text-sm font-semibold text-brand">{extra}</p>}
-        {trip.asking > 0 && <p className="text-sm font-semibold">{askingText(trip.asking)}</p>}
-        {trip.toConfirm > 0 && <p className="text-sm font-semibold">{confirmText(trip.toConfirm)}</p>}
-      </div>
-      <span className="pr-1.5 text-muted">
-        <Icon path={icons.next} size={18} />
-      </span>
-    </Link>
+    </>
   );
 }

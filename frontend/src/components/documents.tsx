@@ -2,11 +2,10 @@
 
 import type { Document, DocumentKind } from "@tripmate/shared";
 import { useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { isSaved, keepOnly, loadFile } from "@/lib/files";
 import { drawPage, openPdf, savePdfReader } from "@/lib/pdf";
-import { Button, ErrorNote, Heading, Icon, icons, Title } from "./ui";
+import { Back, Button, ErrorNote, Headline, Icon, icons, screenStyles } from "./ui";
 
 export const kinds: { kind: DocumentKind; heading: string; option: string; icon: string }[] = [
   { kind: "travel", heading: "Travel", option: "Travel ticket", icon: icons.train },
@@ -41,49 +40,29 @@ export function useSavedDocuments({ scope, getUrl }: Source, documents: Document
   return saved;
 }
 
-/** Opens a document without asking the server for a page, so it also works without internet. */
-export function useOpenDocument() {
-  const id = useSearchParams().get("doc");
-  const pushed = useRef(false);
-  return {
-    id,
-    open(documentId: string) {
-      pushed.current = true;
-      window.history.pushState(null, "", `?doc=${documentId}`);
-      window.scrollTo(0, 0);
-    },
-    close() {
-      if (pushed.current) window.history.back();
-      else window.history.replaceState(null, "", window.location.pathname);
-      pushed.current = false;
-    },
-  };
-}
-
-export function DocumentList({ documents, saved, detail, onOpen }: { documents: Document[]; saved: string[]; detail?: (document: Document) => string; onOpen: (id: string) => void }) {
-  return kinds.map(({ kind, heading, icon }) => {
-    const found = documents.filter((d) => d.kind === kind);
-    if (found.length === 0) return null;
-    return (
-      <section key={kind} className="flex flex-col gap-2.5">
-        <Heading>{heading}</Heading>
-        {found.map((d) => (
-          <button key={d.id} type="button" onClick={() => onOpen(d.id)} className="flex min-h-17 cursor-pointer items-center gap-3 rounded-2xl bg-white px-4 py-3 text-left shadow-card hover:bg-soft">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-mint text-brand">
-              <Icon path={icon} />
+export function DocumentList({ documents, note, onOpen }: { documents: Document[]; note: (document: Document) => string; onOpen: (id: string) => void }) {
+  return (
+    <ul className="flex flex-col gap-3">
+      {documents.map((d) => (
+        <li key={d.id}>
+          <button type="button" onClick={() => onOpen(d.id)} className="flex w-full cursor-pointer items-center gap-3.5 rounded-3xl bg-white py-3.5 pr-4 pl-3.5 text-left shadow-card hover:bg-soft">
+            <span className="flex size-13 shrink-0 items-center justify-center rounded-[18px] bg-cream text-label">
+              <Icon path={kindOf(d).icon} size={24} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[17px] font-bold break-words">{d.name}</span>
-              <span className="block text-sm text-muted">{detail && `${detail(d)}, `}
-                {saved.includes(d.fileId) ? (detail ? "saved on this phone" : "Saved on this phone") : detail ? "not saved yet" : "Tap to open"}</span>
+              <span className="block text-base leading-tight font-semibold break-words">{d.name}</span>
+              <span className="mt-0.5 block text-[13px] text-muted">{note(d)}</span>
             </span>
-            <Icon path={icons.next} size={18} />
+            <span className="text-muted">
+              <Icon path={icons.next} size={18} />
+            </span>
           </button>
-        ))}
-      </section>
-    );
-  });
+        </li>
+      ))}
+    </ul>
+  );
 }
+const kindOf = (document: Document) => kinds.find((k) => k.kind === document.kind)!;
 
 export function DocumentView({ document, source, onBack, children }: { document: Document; source: Source; onBack: () => void; children?: ReactNode }) {
   const file = useQuery({
@@ -93,19 +72,17 @@ export function DocumentView({ document, source, onBack, children }: { document:
     retry: 1,
   });
   return (
-    <div className="flex min-h-dvh flex-col gap-5 px-5 pt-6 pb-8">
-      <button type="button" aria-label="Back to documents" onClick={onBack} className="-ml-3 flex size-12 cursor-pointer items-center justify-center rounded-full hover:bg-soft">
-        <Icon path={icons.back} />
-      </button>
-      <Title>{document.name}</Title>
+    <div className={`${screenStyles} pb-8`}>
+      <Back to={onBack} label="Back to documents" />
+      <Headline icon={kindOf(document).icon} label={kindOf(document).option}>
+        {document.name}
+      </Headline>
       {file.data ? (
         <FilePreview key={document.fileId} file={file.data} name={document.name} />
       ) : file.error ? (
         <ErrorNote error={file.error} onRetry={() => file.refetch()} />
       ) : (
-        <p role="status" className="rounded-2xl bg-soft py-24 text-center text-muted">
-          Opening…
-        </p>
+        <Opening />
       )}
       {file.data && <ShareFile file={file.data} name={document.name} />}
       {children}
@@ -113,7 +90,13 @@ export function DocumentView({ document, source, onBack, children }: { document:
   );
 }
 
-const frame = "h-auto w-full rounded-2xl bg-white shadow-card";
+const Opening = () => (
+  <p role="status" className="rounded-[28px] bg-white py-32 text-center text-sm text-muted shadow-card">
+    Opening…
+  </p>
+);
+
+const frame = "h-auto w-full rounded-[28px] bg-white shadow-card";
 
 function FilePreview({ file, name }: { file: Blob; name: string }) {
   const url = useObjectUrl(file);
@@ -165,11 +148,7 @@ function Pdf({ file, name }: { file: Blob; name: string }) {
 
   return (
     <>
-      {state === "loading" && (
-        <p role="status" className="rounded-2xl bg-soft py-24 text-center text-muted">
-          Opening…
-        </p>
-      )}
+      {state === "loading" && <Opening />}
       {state === "failed" && <ErrorNote error="This PDF can’t be shown here. It may have a password. Use the button below to open it in another app." />}
       <div ref={box} className="flex flex-col gap-3" />
       {hidden > 0 && <p className="text-sm text-muted">{hidden} more pages. Use the button below to see them all.</p>}
@@ -194,7 +173,7 @@ function ShareFile({ file, name }: { file: Blob; name: string }) {
     link.click();
   }
   return (
-    <Button look="outline" onClick={send}>
+    <Button icon={icons.save} onClick={send}>
       Share or save a copy
     </Button>
   );

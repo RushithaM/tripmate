@@ -1,6 +1,6 @@
 "use client";
 
-import type { CostInput, DocumentInput, Documents, Invite, JoinInput, Money, People, Photo, PhotoInput, Reminder, ReminderInput, Stop, StopInput, StopPatch, Task, TaskInput, Trip, TripDetail, TripInput, Upload } from "@tripmate/shared";
+import type { CostInput, DocumentInput, Documents, Invite, JoinInput, Me, Money, People, Photo, PhotoInput, Reminder, ReminderInput, Stop, StopInput, StopPatch, Task, TaskInput, Trip, TripDetail, TripInput, Upload } from "@tripmate/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { sendFile } from "./files";
@@ -46,6 +46,19 @@ export function useTrips() {
     queryFn: () => request<Trip[]>("GET", "/trips"),
     enabled: status === "in",
   });
+}
+
+/** The organiser's name and UPI ID. */
+export function useMe() {
+  const { status } = useSession();
+  const queries = useQueryClient();
+  const me = useQuery({ queryKey: ["me"], queryFn: () => request<Me>("GET", "/me"), enabled: status === "in" });
+  const refresh = () => Promise.all([queries.invalidateQueries({ queryKey: ["me"] }), queries.invalidateQueries({ queryKey: ["money"] })]);
+  return {
+    me,
+    saveName: useMutation({ mutationFn: (name: string) => request<void>("PUT", "/me/name", { name }), onSuccess: refresh }),
+    saveUpi: useMutation({ mutationFn: (upiId: string | null) => request<void>("PUT", "/me/upi", { upiId }), onSuccess: refresh }),
+  };
 }
 
 export function useTrip(id: string) {
@@ -265,10 +278,6 @@ export function useMoneyActions(tripId: string) {
         request("PUT", `/trips/${tripId}/costs/${costId}/payments/${memberId}`, { paid }),
       ),
     ),
-    saveUpi: useMutation({
-      mutationFn: (upiId: string | null) => request<void>("PUT", "/me/upi", { upiId }),
-      onSuccess: () => queries.invalidateQueries({ queryKey: ["money"] }), // the same for every trip
-    }),
   };
 }
 

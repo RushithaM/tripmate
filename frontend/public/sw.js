@@ -48,7 +48,7 @@ async function openPage(event, url) {
     return (
       (await cache.match(url.pathname)) ??
       new Response(
-        "<!doctype html><meta name=viewport content='width=device-width'><title>Offline</title><body style='font:17px/1.5 system-ui;margin:0;padding:25vh 24px;text-align:center;background:#faf8f5;color:#1f2a2c'><h1 style='font-size:24px'>You’re offline</h1><p>This page isn’t saved on this phone yet.</p><p><a style='color:#14736b;font-weight:700' href='/'>My trips</a></p>",
+        "<!doctype html><meta name=viewport content='width=device-width'><title>Offline</title><body style='font:17px/1.5 system-ui;margin:0;padding:25vh 24px;text-align:center;background:#faf4ef;color:#10211f'><h1 style='font-size:24px'>You’re offline</h1><p>This page isn’t saved on this phone yet.</p><p><a style='color:#7d6018;font-weight:700' href='/'>My trips</a></p>",
         { headers: { "content-type": "text/html; charset=utf-8" } },
       )
     );

@@ -1,24 +1,42 @@
 @import "tailwindcss";
 @import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/plus-jakarta-sans/wght-italic.css";
 
 @theme {
   --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
-  --color-ink: #1f2a2c;
-  --color-muted: #5b6668;
-  --color-ground: #faf8f5;
-  --color-soft: #f1eee9;
-  --color-line: #e6e1da;
-  --color-edge: #8a9395;
-  --color-brand: #14736b;
-  --color-brand-dark: #0d544e;
-  --color-mint: #dcefe7;
-  --color-sand: #f3e7d9;
+  --color-ink: #10211f;
+  --color-muted: #5c6864;
+  --color-ground: #faf4ef;
+  --color-soft: #f6ede4;
+  --color-line: #e9e0d6;
+  --color-edge: #8f867a;
+  --color-gold: #d2a54a;
+  --color-gold-dark: #c4953a;
+  --color-label: #7d6018;
+  --color-accent: #8a6a1c;
+  --color-cream: #f4e8cb;
+  --color-trail: #e2d2ae;
+  --color-night: #0a2421;
+  --color-night-soft: #17332f;
+  --color-night-line: #2c4a45;
+  --color-night-muted: #b7c5c0;
+  --color-glow: #e3bf70;
+  --color-glow-soft: #f3dda6;
+  --color-paid: #e3ebe7;
+  --color-paid-ink: #0f4a44;
   --color-alert: #b3261e;
-  --shadow-card: 0 1px 2px rgb(31 42 44 / 0.05), 0 6px 20px rgb(31 42 44 / 0.06);
+  --shadow-card: 0 1px 2px rgb(16 33 31 / 0.04), 0 8px 24px rgb(74 52 20 / 0.07);
+  --shadow-bar: 0 10px 34px rgb(74 52 20 / 0.16);
+  --shadow-plus: 0 6px 18px rgb(146 106 24 / 0.35);
 }
 
 @utility scrim {
-  background: linear-gradient(to top, rgb(10 25 27 / 0.82), rgb(10 25 27 / 0.45) 45%, rgb(10 25 27 / 0) 85%);
+  background: linear-gradient(to top, rgb(6 24 21 / 0.86), rgb(6 24 21 / 0.38) 48%, rgb(6 24 21 / 0) 82%);
+}
+
+/* The leaf-shaped photo frame. */
+@utility leaf {
+  border-radius: 36px 130px 36px 130px;
 }
 
 body {
@@ -27,8 +45,11 @@ body {
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-brand);
+  outline: 3px solid var(--color-label);
   outline-offset: 2px;
+}
+.bg-night :focus-visible {
+  outline-color: var(--color-glow);
 }
 
 @media (prefers-reduced-motion: reduce) {

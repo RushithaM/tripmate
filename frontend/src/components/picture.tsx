@@ -5,9 +5,10 @@ import { useState } from "react";
 import { useRemovePhoto } from "@/lib/api";
 import { generalPhotos } from "@/lib/general-photos";
 import { smallerPhoto } from "@/lib/wikipedia";
-import { ErrorNote } from "./ui";
+import { ErrorNote, icons } from "./ui";
 
 export const coverNames: Record<Cover, string> = { beach: "Beach", palace: "City", hills: "Hills", forest: "Forest", mountains: "Mountains" };
+export const coverIcons: Record<Cover, string> = { beach: icons.beach, palace: icons.city, hills: icons.hills, forest: icons.forest, mountains: icons.mountains };
 const coverArt: Record<Cover, string> = { beach: "goa", palace: "jaipur", hills: "munnar", forest: "nature", mountains: "ladakh" };
 export const artOfCover = (cover: Cover) => `/art/${coverArt[cover]}.svg`;
 
@@ -19,6 +20,29 @@ const kinds: [string, RegExp][] = [
   ["beach", /\b(beach|island|sea|surf|boat|cruise|snorkel\w*|scuba|dive)\b/i],
   ["nature", /\b(gardens?|lake|river|falls|waterfall|trek|hike|park|forest|valley|hills?|mountain|peak|dunes|dam|view ?point|point|sunset|sunrise|safari|camp\w*|la)\b/i],
 ];
+const kindWords: Record<string, { word: string; icon: string }> = {
+  stay: { word: "Stay", icon: icons.bed },
+  food: { word: "Food", icon: icons.food },
+  travel: { word: "Travel", icon: icons.train },
+  beach: { word: "Beach", icon: icons.beach },
+  nature: { word: "Outdoors", icon: icons.mountains },
+  sight: { word: "Sightseeing", icon: icons.camera },
+};
+/** What kind of stop this is, guessed from its name. */
+export const kindOfPlace = (name: string) => kindWords[kindOf(name)]!;
+
+const search = (query: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+export const mapOfPlace = (name: string, tripPlace: string) => search(`${name}, ${tripPlace}`);
+/** One day's places as a route in Google Maps. Meals, hotels and journeys rarely name a real place, so they are left out. */
+export function mapOfDay(names: string[], tripPlace: string): string {
+  const real = names.filter((name) => ["beach", "nature", "sight"].includes(kindOf(name))).map((name) => `${name}, ${tripPlace}`);
+  if (real.length === 0) return search(tripPlace);
+  if (real.length === 1) return search(real[0]!);
+  const between = real.slice(1, -1).slice(0, 9);
+  const route = new URLSearchParams({ api: "1", origin: real[0]!, destination: real.at(-1)!, ...(between.length > 0 ? { waypoints: between.join("|") } : {}) });
+  return `https://www.google.com/maps/dir/?${route}`;
+}
+
 const kindOf = (name: string) => kinds.find(([, words]) => words.test(name))?.[0] ?? "sight";
 /** The drawing for a place without a photo, guessed from its name. */
 export const artOfPlace = (name: string) => `/art/${kindOf(name)}.svg`;
@@ -70,7 +94,7 @@ export function Picture({
 }
 
 export function Credit({ photo }: { photo: Photo }) {
-  const link = "font-semibold text-brand underline hover:text-brand-dark";
+  const link = "font-semibold text-label underline hover:text-ink";
   return (
     <>
       <a href={photo.page} target="_blank" rel="noreferrer" className={link}>
@@ -93,8 +117,8 @@ export function PhotoCredits({ items }: { items: { name: string; photo: Photo | 
   const shown = items.filter((item, i) => item.photo && items.findIndex((other) => other.photo?.page === item.photo!.page) === i);
   if (shown.length === 0) return null;
   return (
-    <details className="px-1 text-sm text-muted">
-      <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Photo credits</summary>
+    <details className="text-[13px] text-muted">
+      <summary className="flex min-h-11 w-fit cursor-pointer items-center underline">Photo credits</summary>
       <ul className="flex flex-col gap-2 pb-2">
         {shown.map(({ name, photo }) => (
           <li key={photo!.page} className="break-words">
@@ -106,20 +130,18 @@ export function PhotoCredits({ items }: { items: { name: string; photo: Photo | 
   );
 }
 
-/** Lets the organiser drop a photo that shows the wrong place. */
-export function EditPhoto({ tripId, stopId, name, photo }: { tripId: string; stopId: string | null; name: string; photo: Photo | null }) {
+/** The photo at the top of an edit screen. The organiser can drop one that shows the wrong place. */
+export function EditPhoto({ tripId, stopId, name, photo, shown, art, className }: { tripId: string; stopId: string | null; name: string; photo: Photo | null; shown: Photo | null; art: string; className: string }) {
   const remove = useRemovePhoto(tripId, stopId);
-  if (!photo) return null;
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-3">
-        <Picture photo={photo} art="/art/sight.svg" small className="size-16 shrink-0 rounded-2xl" />
-        <p className="min-w-0 flex-1 text-sm break-words text-muted">
-          <Credit photo={photo} />
-        </p>
-        <button type="button" disabled={remove.isPending} onClick={() => remove.mutate(name)} className="min-h-11 shrink-0 cursor-pointer px-1 text-[15px] font-bold text-brand hover:text-brand-dark disabled:opacity-60">
-          Remove photo
-        </button>
+      <div className="relative">
+        <Picture photo={shown} art={art} first className={`leaf w-full ${className}`} />
+        {photo && (
+          <button type="button" disabled={remove.isPending} onClick={() => remove.mutate(name)} className="absolute top-0 right-0 min-h-11 cursor-pointer rounded-full bg-white px-4 text-[13px] font-semibold shadow-card hover:bg-soft disabled:opacity-60">
+            Remove photo
+          </button>
+        )}
       </div>
       <ErrorNote error={remove.error} />
     </div>

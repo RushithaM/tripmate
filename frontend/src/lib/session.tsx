@@ -28,6 +28,15 @@ const DEV_KEY = "tripmate-dev-token";
 const loginKey = url ? `sb-${new URL(url).hostname.split(".")[0]}-auth-token` : DEV_KEY;
 const hasLogin = () => localStorage.getItem(loginKey) !== null;
 
+/** The email of the login on this phone, also without internet. Null for the development login. */
+export function loginEmail(): string | null {
+  try {
+    return JSON.parse(localStorage.getItem(loginKey) ?? "null")?.user?.email ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getToken(): Promise<string | null> {
   if (!supabase) return localStorage.getItem(DEV_KEY);
   // Without internet the login can't be renewed. The phone answers with saved trips.
@@ -43,6 +52,7 @@ const messages: Record<string, string> = {
   email_address_not_authorized: "We can't send email to this address yet.",
   weak_password: "Choose a stronger password.",
   same_password: "Choose a password you haven't used here before.",
+  reauthentication_needed: "Log out and log in again, then change your password.",
   signup_disabled: "New accounts are closed right now.",
   over_email_send_rate_limit: "Too many emails sent. Wait a while, then try again.",
   over_request_rate_limit: "Too many tries. Wait a few minutes, then try again.",

@@ -3,6 +3,8 @@ import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import {
   dayCount,
+  me as meSchema,
+  nameInput,
   people as peopleSchema,
   photoInput,
   stop as stopSchema,
@@ -40,7 +42,7 @@ const stopParams = tripParams.extend({ stopId: z.uuid() });
 
 const memberParams = tripParams.extend({ memberId: z.uuid() });
 
-const alone = { going: 1, asking: 0, toConfirm: 0 };
+const alone = { going: 1, asking: 0, toConfirm: 0, friends: [] as string[], saysPaid: null as string | null };
 const toTrip = (t: typeof trips.$inferSelect, counts = alone) => ({
   ...counts,
   id: t.id,
@@ -152,28 +154,35 @@ export async function buildApp(opts: {
     /** Friends going, friends asking and payments to check, for one trip or for all of someone's trips. */
     const countPeople = async (where: SQL) => {
       const rows = await db
-        .select({
-          tripId: members.tripId,
-          going: sql<number>`(count(*) filter (where ${members.approvedAt} is not null and ${members.reply} = 'in'))::int`,
-          asking: sql<number>`(count(*) filter (where ${members.approvedAt} is null and ${members.reply} <> 'no'))::int`,
-        })
+        .select({ tripId: members.tripId, name: members.name, reply: members.reply, approvedAt: members.approvedAt })
         .from(members)
         .innerJoin(trips, eq(members.tripId, trips.id))
         .where(where)
-        .groupBy(members.tripId);
+        .orderBy(asc(members.createdAt));
       const waiting = await db
-        .select({ tripId: costs.tripId, n: sql<number>`count(*)::int` })
+        .select({ tripId: costs.tripId, name: members.name })
         .from(payments)
         .innerJoin(costs, eq(payments.costId, costs.id))
+        .innerJoin(members, eq(payments.memberId, members.id))
         .innerJoin(trips, eq(costs.tripId, trips.id))
         .where(and(where, isNull(payments.paidAt)))
-        .groupBy(costs.tripId);
-      const toConfirm = new Map(waiting.map((r) => [r.tripId, r.n]));
+        .orderBy(asc(payments.saidAt));
       const byTrip = new Map(
-        rows.map((r) => [
-          r.tripId,
-          { going: r.going + 1, asking: r.asking, toConfirm: toConfirm.get(r.tripId) ?? 0 },
-        ]),
+        [...new Set(rows.map((r) => r.tripId))].map((id) => {
+          const people = rows.filter((r) => r.tripId === id);
+          const friends = people.filter((m) => m.approvedAt && m.reply === "in").map((m) => m.name);
+          const payers = waiting.filter((w) => w.tripId === id);
+          return [
+            id,
+            {
+              going: friends.length + 1,
+              asking: people.filter((m) => !m.approvedAt && m.reply !== "no").length,
+              toConfirm: payers.length,
+              friends,
+              saysPaid: payers[0]?.name ?? null,
+            },
+          ];
+        }),
       );
       return (tripId: string) => byTrip.get(tripId) ?? alone;
     };
@@ -184,9 +193,15 @@ export async function buildApp(opts: {
       if (day > days) throw new HttpError(400, `This trip has ${days} days`);
     };
 
-    api.get("/me", { schema: { response: { 200: z.object({ name: z.string() }) } } }, async (req) => ({
-      name: req.user.name,
-    }));
+    api.get("/me", { schema: { response: { 200: meSchema } } }, async (req) => {
+      const [me] = await db.select({ name: users.name, upiId: users.upiId }).from(users).where(eq(users.id, req.user.id));
+      return me ?? { name: req.user.name, upiId: null };
+    });
+
+    api.put("/me/name", { schema: { body: nameInput } }, async (req, reply) => {
+      await db.update(users).set({ name: req.body.name }).where(eq(users.id, req.user.id));
+      return reply.code(204).send();
+    });
 
     api.get("/trips", { schema: { response: { 200: z.array(tripSchema) } } }, async (req) => {
       const rows = await db

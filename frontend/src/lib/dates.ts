@@ -27,23 +27,29 @@ export function countdown(trip: Pick<Trip, "startDate" | "endDate">, now = today
   return trip.endDate >= now ? "On now" : "";
 }
 
-/** The countdown in two parts, for the ticket on My trips: "23" and "days to go". */
-export function countdownParts(trip: Pick<Trip, "startDate" | "endDate">, now = today()): [string, string] {
-  const text = countdown(trip, now);
-  const match = text.match(/^(\d+) (.+)$/);
-  return match ? [match[1]!, match[2]!] : ["", text];
-}
-
 /** Dates without the year, for lists already grouped by year. */
 export const shortTripDates = (trip: Pick<Trip, "startDate" | "endDate">) => tripDates(trip).replace(/ \d{4}$/, "");
 
+/** Short dates for a small space: "23–26 Jan". */
+export function pillDates({ startDate, endDate }: Pick<Trip, "startDate" | "endDate">): string {
+  if (!startDate || !endDate) return "";
+  const end = format(endDate, { day: "numeric", month: "short" });
+  if (startDate === endDate) return end;
+  return `${format(startDate, startDate.slice(0, 7) === endDate.slice(0, 7) ? { day: "numeric" } : { day: "numeric", month: "short" })}–${end}`;
+}
+
+/** Whole days until a trip starts: 0 on its first day, below 0 after that. Null without dates. */
+export const daysAway = (trip: Pick<Trip, "startDate">, now = today()) => (trip.startDate ? daysBetween(now, trip.startDate) : null);
+
 export const weekday = (date: string) => format(date, { weekday: "short" });
 export const dayNumber = (date: string) => format(date, { day: "numeric" });
-export const longDay = (date: string) => format(date, { weekday: "long", day: "numeric", month: "long" });
+export const fullWeekday = (date: string) => format(date, { weekday: "long" });
+export const longDay = (date: string) => `${fullWeekday(date)} ${format(date, { day: "numeric", month: "long" })}`;
 
-export function clock(time: string): string {
+/** The time and its half of the day: ["10:00", "AM"]. */
+export function clock(time: string): [string, string] {
   const [hours, minutes] = time.split(":").map(Number) as [number, number];
-  return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "am" : "pm"}`;
+  return [`${hours % 12 || 12}:${String(minutes).padStart(2, "0")}`, hours < 12 ? "AM" : "PM"];
 }
 
 /** The day to open first: today during the trip, otherwise day 1. */
@@ -56,6 +62,12 @@ export const shortDay = (date: string) => format(date, { day: "numeric", month: 
 
 /** "due 5 January", or "was due 5 January" once the day has passed. */
 export const dueText = (date: string, now = today()) => `${date < now ? "was due" : "due"} ${shortDay(date)}`;
+
+/** Starts a line: "Due 5 January". */
+export const capital = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
+
+/** The day of a moment, such as when a friend said they paid. */
+export const momentDay = (moment: string, month: "long" | "short" = "long") => new Intl.DateTimeFormat("en-IN", { day: "numeric", month }).format(new Date(moment));
 
 export const rupees = (amount: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount);

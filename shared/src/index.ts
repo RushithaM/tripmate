@@ -103,6 +103,10 @@ export const trip = z.object({
   asking: z.number(),
   /** Payments friends say they made, waiting for the organiser to check. */
   toConfirm: z.number(),
+  /** Friends who are going, for the organiser's own screens. */
+  friends: z.array(z.string()),
+  /** The friend whose payment has waited longest. */
+  saysPaid: z.string().nullable(),
 });
 export type Trip = z.infer<typeof trip>;
 
@@ -175,6 +179,12 @@ export const upiInput = z.object({
     .regex(/^[a-zA-Z0-9._-]{2,100}@[a-zA-Z][a-zA-Z0-9.-]{1,50}$/, "Enter a UPI ID, such as name@bank")
     .nullable(),
 });
+
+export const nameInput = z.object({ name: z.string().trim().min(1, "Enter your name").max(80, "Keep your name under 80 letters") });
+
+/** The organiser's own details. The email and password stay with the login service. */
+export const me = z.object({ name: z.string(), upiId: z.string().nullable() });
+export type Me = z.infer<typeof me>;
 
 export const money = z.object({ upiId: z.string().nullable(), costs: z.array(cost) });
 export type Money = z.infer<typeof money>;

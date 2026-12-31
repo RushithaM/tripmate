@@ -3,92 +3,126 @@
 import { daysBetween, type Member, type Task, type TaskInput, taskInput, type Trip } from "@tripmate/shared";
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
-import { TripHeader } from "@/components/trip-header";
+import { TripBar, TripTop } from "@/components/bottom-bar";
 import { TripPage } from "@/components/trip-page";
-import { Button, ErrorNote, Field, Icon, icons, inputStyles, Loading, TickBox } from "@/components/ui";
+import { Back, Button, ErrorNote, Field, Filters, Headline, Icon, icons, initialOf, inputStyles, Label, linkStyles, listStyles, Loading, screenStyles, Sureness, TickBox } from "@/components/ui";
 import { usePeople, useTaskActions, useTasks } from "@/lib/api";
-import { dueText, today } from "@/lib/dates";
+import { capital, dueText, today } from "@/lib/dates";
+import { useView } from "@/lib/view";
 
 export default function TodoPage() {
   return <TripPage>{(trip) => <Todo trip={trip} />}</TripPage>;
 }
 
+type Whose = "everyone" | "you" | "friends";
+
 function Todo({ trip }: { trip: Trip }) {
   const { data: tasks, error, refetch } = useTasks(trip.id);
   const { data: people } = usePeople(trip.id);
   const { add, update, remove } = useTaskActions(trip.id);
-  const [open, setOpen] = useState<string | null>(null); // "new", or the id of the task being edited
-  const show = (form: string | null) => {
+  const view = useView();
+  const [whose, setWhose] = useState<Whose>("everyone");
+  const show = (key: string, value?: string) => {
     for (const action of [add, update, remove]) action.reset();
-    setOpen(form);
+    view.open(key, value);
   };
+  const close = () => view.close();
 
-  if (!tasks) return error ? <ErrorNote error={error} onRetry={() => refetch()} /> : <Loading />;
   const friends = people?.members.filter((m) => m.approved) ?? [];
   const finish = (id: string, done: boolean) => update.mutate({ id, patch: { done } });
 
+  if (view.get("add")) return <TaskForm friends={friends} busy={add.isPending} error={add.error} onClose={close} onSubmit={(input) => add.mutate(input, { onSuccess: close })} />;
+  const editing = tasks?.find((t) => t.id === view.get("task"));
+  if (editing) {
+    return (
+      <TaskForm
+        task={editing}
+        friends={friends}
+        busy={update.isPending || remove.isPending}
+        error={update.error}
+        onClose={close}
+        onSubmit={(patch) => update.mutate({ id: editing.id, patch }, { onSuccess: close })}
+        onDelete={() => remove.mutate(editing.id, { onSuccess: close })}
+        deleteError={remove.error}
+      />
+    );
+  }
+
+  const left = tasks?.filter((t) => !t.done).length ?? 0;
+  const shown = tasks?.filter((t) => whose === "everyone" || (whose === "friends") === !!t.memberId) ?? [];
   return (
-    <div>
-      <TripHeader trip={trip} tab="todo" />
-      <div className="flex flex-col gap-4 px-5 pt-6 pb-10">
-        <Nudge trip={trip} tasks={tasks} onDone={(id) => finish(id, true)} />
-        {open === null && <ErrorNote error={update.error} />}
-        {tasks.length === 0 && open === null && <p className="text-muted">Add what needs doing, such as booking the train, and who does it.</p>}
-        <ul className="flex flex-col gap-2.5">
-          {tasks.map((task) => (
-            <li key={task.id}>
-              {open === task.id ? (
-                <TaskForm
-                  task={task}
-                  friends={friends}
-                  busy={update.isPending || remove.isPending}
-                  error={update.error ?? remove.error}
-                  onCancel={() => show(null)}
-                  onSubmit={(patch) => update.mutate({ id: task.id, patch }, { onSuccess: () => setOpen(null) })}
-                  onDelete={() => remove.mutate(task.id, { onSuccess: () => setOpen(null) })}
-                />
-              ) : (
-                <div className="flex items-center gap-1 rounded-2xl bg-white py-2 pr-2 pl-2 shadow-card">
-                  <TickBox done={task.done} label={task.name} onChange={(done) => finish(task.id, done)} />
-                  <div className="min-w-0 flex-1 px-1">
-                    <p className={`font-bold break-words ${task.done ? "text-muted line-through" : ""}`}>{task.name}</p>
-                    <p className="text-sm text-muted">
-                      {task.memberName ?? "You"}
-                      {task.done ? ", done" : task.dueDate && `, ${dueText(task.dueDate)}`}
-                    </p>
-                  </div>
-                  {task.memberId && !task.done && (
-                    <Link
-                      href={`/trips/${trip.id}/remind?task=${task.id}&member=${task.memberId}`}
-                      aria-label={`Remind ${task.memberName} about ${task.name}`}
-                      className="flex min-h-11 items-center rounded-full px-2 text-sm font-semibold text-brand hover:text-brand-dark"
-                    >
-                      Remind
-                    </Link>
-                  )}
-                  <button type="button" aria-label={`Edit ${task.name}`} onClick={() => show(task.id)} className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-soft">
-                    <Icon path={icons.pencil} size={18} />
-                  </button>
-                </div>
+    <div className={`${screenStyles} pb-32`}>
+      <TripTop trip={trip} />
+      {tasks ? (
+        <>
+          <Headline icon={icons.list} label="To do">
+            {tasks.length === 0 ? (
+              <>
+                What needs <em>doing</em>?
+              </>
+            ) : left === 0 ? (
+              <>
+                Everything is <em>done</em>
+              </>
+            ) : (
+              <>
+                {left === 1 ? "1 thing" : `${left} things`} <em>left</em> before {trip.place}
+              </>
+            )}
+          </Headline>
+          <Nudge trip={trip} tasks={tasks} onDone={(id) => finish(id, true)} />
+          <ErrorNote error={update.error} />
+          {tasks.length === 0 ? (
+            <>
+              <p className="text-[15px] text-muted">Add what needs doing, such as booking the train, and who does it.</p>
+              <Button look="outline" icon={icons.plus} onClick={() => show("add")}>
+                Add a task
+              </Button>
+            </>
+          ) : (
+            <>
+              <Filters
+                label="Whose tasks"
+                value={whose}
+                onChange={setWhose}
+                options={[
+                  { value: "everyone", label: "Everyone" },
+                  { value: "you", label: "You" },
+                  { value: "friends", label: "Friends" },
+                ]}
+              />
+              {shown.length === 0 && <p className="text-[15px] text-muted">{whose === "you" ? "Nothing for you to do." : "Nothing for friends to do."}</p>}
+              {shown.length > 0 && (
+                <ul className={listStyles}>
+                  {shown.map((task) => (
+                    <li key={task.id} className="flex min-h-17.5 items-center gap-1 py-1.5">
+                      <TickBox done={task.done} label={task.name} onChange={(done) => finish(task.id, done)} />
+                      <button type="button" aria-label={`Edit ${task.name}`} onClick={() => show("task", task.id)} className="min-h-11 min-w-0 flex-1 cursor-pointer rounded-xl text-left hover:text-label">
+                        <span className={`block text-base leading-tight font-semibold break-words ${task.done ? "text-muted line-through" : ""}`}>{task.name}</span>
+                        <span className="mt-0.5 block text-[13px] text-muted">
+                          {task.memberName ?? "You"}
+                          {task.done ? ", done" : task.dueDate && `, ${dueText(task.dueDate)}`}
+                        </span>
+                      </button>
+                      {task.memberId && !task.done && (
+                        <Link href={`/trips/${trip.id}/remind?task=${task.id}&member=${task.memberId}`} aria-label={`Remind ${task.memberName} about ${task.name}`} className={linkStyles}>
+                          <Icon path={icons.bell} size={17} />
+                          Remind
+                        </Link>
+                      )}
+                    </li>
+                  ))}
+                </ul>
               )}
-            </li>
-          ))}
-        </ul>
-        {open === "new" ? (
-          <TaskForm
-            friends={friends}
-            busy={add.isPending}
-            error={add.error}
-            onCancel={() => show(null)}
-            onSubmit={(input) => add.mutate(input, { onSuccess: () => setOpen(null) })}
-          />
-        ) : (
-          <Button look="outline" onClick={() => show("new")}>
-            <Icon path={icons.plus} size={18} weight={2.5} />
-            Add a task
-          </Button>
-        )}
-      </div>
+            </>
+          )}
+        </>
+      ) : error ? (
+        <ErrorNote error={error} onRetry={() => refetch()} />
+      ) : (
+        <Loading />
+      )}
+      <TripBar trip={trip} current="todo" plus={{ label: "Add a task", onClick: () => show("add") }} />
     </div>
   );
 }
@@ -108,55 +142,44 @@ function Nudge({ trip, tasks, onDone }: { trip: Trip; tasks: Task[]; onDone: (id
     (t) => !t.done && !t.memberId && !snoozed(t.id, now) && ((t.dueDate && daysBetween(now, t.dueDate) <= 7) || (booking(t) && away <= 30)),
   );
   if (!task) return null;
-  const when = away > 1 ? `The trip is ${away} days away.` : away === 1 ? "The trip starts tomorrow." : "The trip has started.";
+  const when = away > 1 ? `The trip is ${away} days away.` : away === 1 ? "The trip starts tomorrow." : away === 0 ? "The trip starts today." : "The trip has started.";
   return (
-    <section className="flex flex-col gap-3 rounded-2xl bg-sand p-4">
+    <section className="flex flex-col gap-3.5 rounded-[28px] bg-night p-5.5 text-white">
+      <Label dark icon={booking(task) ? icons.train : icons.clock}>
+        {booking(task) ? "Time to book" : "Due soon"}
+      </Label>
       <div>
-        <h2 className="text-[17px] font-bold">{booking(task) ? "Time to book" : "Due soon"}</h2>
-        <p className="mt-0.5 text-[15px] break-words">
-          “{task.name}” isn’t done yet{task.dueDate && `, and ${task.dueDate < now ? "was" : "is"} ${dueText(task.dueDate, now).replace("was ", "")}`}. {when}
+        <h2 className="text-xl leading-snug font-semibold break-words">{task.name}</h2>
+        <p className="mt-0.5 text-sm text-night-muted">
+          {task.dueDate && `${capital(dueText(task.dueDate, now))}. `}
+          {when}
         </p>
       </div>
       <div className="grid grid-cols-2 gap-2.5">
-        <Button className="px-2!" onClick={() => onDone(task.id)}>
+        <Button icon={icons.check} className="min-h-12! px-2!" onClick={() => onDone(task.id)}>
           {booking(task) ? "It’s booked" : "It’s done"}
         </Button>
-        <Button
-          look="outline"
-          className="px-2!"
+        <button
+          type="button"
+          className="min-h-12 cursor-pointer rounded-full border border-[#7f958f] px-2 text-[15px] font-semibold hover:bg-night-soft"
           onClick={() => {
             localStorage.setItem(snoozeKey(task.id), new Date(Date.parse(now) + SNOOZE_DAYS * 86_400_000).toISOString().slice(0, 10));
             setLater((n) => n + 1);
           }}
         >
           Remind me later
-        </Button>
+        </button>
       </div>
     </section>
   );
 }
 
-function TaskForm({
-  task,
-  friends,
-  busy,
-  error,
-  onSubmit,
-  onCancel,
-  onDelete,
-}: {
-  task?: Task;
-  friends: Member[];
-  busy: boolean;
-  error: Error | null;
-  onSubmit: (input: TaskInput) => void;
-  onCancel: () => void;
-  onDelete?: () => void;
-}) {
+function TaskForm({ task, friends, busy, error, deleteError, onSubmit, onClose, onDelete }: { task?: Task; friends: Member[]; busy: boolean; error: Error | null; deleteError?: Error | null; onSubmit: (input: TaskInput) => void; onClose: () => void; onDelete?: () => void }) {
   const [name, setName] = useState(task?.name ?? "");
   const [memberId, setMemberId] = useState(task?.memberId ?? "");
   const [due, setDue] = useState(task?.dueDate ?? "");
   const [problem, setProblem] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -166,36 +189,49 @@ function TaskForm({
   }
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-4 rounded-2xl bg-white p-4 shadow-card">
-      <Field label="What needs doing?">
-        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Book return train" className={inputStyles} />
+    <form onSubmit={submit} noValidate className={`${screenStyles} pb-8`}>
+      <Back to={onClose} label="Back to the list" />
+      <Headline icon={icons.list} label={task ? "Task" : "New task"}>
+        {task ? (
+          <>
+            Change this <em>task</em>
+          </>
+        ) : (
+          <>
+            What needs <em>doing</em>?
+          </>
+        )}
+      </Headline>
+      <Field label="Task">
+        <input autoFocus={!task} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="Book return train" className={inputStyles} />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Who?">
-          <select value={memberId} onChange={(e) => setMemberId(e.target.value)} className={inputStyles}>
-            <option value="">You</option>
-            {friends.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Due (optional)">
-          <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className={inputStyles} />
-        </Field>
-      </div>
+      <fieldset>
+        <legend className="mb-1.5 text-sm font-semibold">Who’s doing it?</legend>
+        <div className="grid grid-cols-5 gap-1.5">
+          {[{ id: "", name: "You" }, ...friends].map((person) => (
+            <label key={person.id} className="group flex min-w-0 cursor-pointer flex-col items-center gap-2 py-2 text-[13px] font-medium has-checked:font-bold">
+              <input type="radio" name="who" value={person.id} checked={memberId === person.id} onChange={() => setMemberId(person.id)} className="peer sr-only" />
+              <span className="flex size-12.5 items-center justify-center rounded-full bg-cream text-[19px] font-semibold outline-offset-2 outline-label peer-checked:bg-gold peer-checked:outline-2 peer-focus-visible:outline-3">{initialOf(person.name)}</span>
+              <span className="w-full truncate text-center">{person.name}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <Field label="Due (optional)">
+        <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className={inputStyles} />
+      </Field>
       <ErrorNote error={problem ?? error} />
-      <div className="grid grid-cols-2 gap-3">
-        <Button type="submit" disabled={busy}>
-          {task ? "Save" : "Add task"}
-        </Button>
-        <Button look="outline" onClick={onCancel}>
+      <Button type="submit" icon={task ? undefined : icons.plus} disabled={busy}>
+        {task ? "Save changes" : "Add task"}
+      </Button>
+      {!onDelete ? (
+        <Button look="text" onClick={onClose}>
           Cancel
         </Button>
-      </div>
-      {onDelete && (
-        <Button look="danger" disabled={busy} onClick={onDelete}>
+      ) : deleting ? (
+        <Sureness question={`Delete “${task!.name}”?`} error={deleteError} yes="Delete" busy={busy} onYes={onDelete} onNo={() => setDeleting(false)} />
+      ) : (
+        <Button look="dangerText" onClick={() => setDeleting(true)}>
           Delete task
         </Button>
       )}

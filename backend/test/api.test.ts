@@ -344,7 +344,7 @@ describe("money, tasks and reminders", () => {
 
     expect((await neha!.act("PUT", `/costs/${costId}`, { paid: true })).statusCode).toBe(204);
     expect((await moneyOf(id)).costs[0]!.shares.map((s) => s.status)).toEqual(["said", "unpaid"]);
-    expect((await call("GET", `/trips/${id}`, asha)).json().toConfirm).toBe(1);
+    expect((await call("GET", `/trips/${id}`, asha)).json()).toMatchObject({ toConfirm: 1, saysPaid: "Neha" });
 
     const pay = (memberId: string, paid: boolean) =>
       call("PUT", `/trips/${id}/costs/${costId}/payments/${memberId}`, asha, { paid });
@@ -433,6 +433,17 @@ describe("money, tasks and reminders", () => {
     expect((await call("POST", `/trips/${id}/reminders`, asha, body)).statusCode).toBe(204);
     expect((await call("GET", `/trips/${id}/reminders`, asha)).json()).toMatchObject([{ costId, taskId: null, memberId: friends[0]!.id }]);
     expect((await call("POST", `/trips/${id}/reminders`, asha, { memberIds: body.memberIds })).statusCode).toBe(400);
+  });
+
+  it("lets the organiser change the name friends see", async () => {
+    const token = (await call("POST", "/dev/login", undefined, { name: "Renamer" })).json().token;
+    expect((await call("GET", "/me", token)).json()).toEqual({ name: "Renamer", upiId: null });
+    expect((await call("PUT", "/me/name", token, { name: "  " })).statusCode).toBe(400);
+    expect((await call("PUT", "/me/name", token, { name: " Rena " })).statusCode).toBe(204);
+    const id = await newTrip(token);
+    expect((await call("GET", "/me", token)).json().name).toBe("Rena");
+    const { shareToken } = (await call("POST", `/trips/${id}/share`, token)).json();
+    expect((await call("GET", `/join/${shareToken}`)).json().organiser).toBe("Rena");
   });
 
   it.each(["not a upi id", "name@", "a b@bank"])("refuses “%s” as a UPI ID", async (upiId) => {
