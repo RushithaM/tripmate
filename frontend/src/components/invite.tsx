@@ -3,36 +3,36 @@
 import { dateOfDay, type Invite, joinInput, type Reply } from "@tripmate/shared";
 import { type ReactNode, useMemo, useState } from "react";
 import { ApiError, sharedDocumentUrl, useInvite } from "@/lib/api";
-import { capital, daysAway, dueText, fullWeekday, longDay, rupees, shortTripDates, weekday } from "@/lib/dates";
+import { capital, countdown, daysAway, dueText, fullWeekday, longDay, rupees, tripDates, weekday } from "@/lib/dates";
 import { useView } from "@/lib/view";
 import { DocumentList, DocumentView, type Source, useSavedDocuments } from "./documents";
 import { FilePicker } from "./file-picker";
-import { artOfCover, mapOfPlace, photoOfPlace, Picture } from "./picture";
+import { artOfCover, iconOfThing, mapOfPlace, Picture } from "./picture";
 import { Timeline } from "./timeline";
 import {
-  Back,
   Button,
   buttonStyles,
+  cardStyles,
   Columns,
-  CopyButton,
   ErrorNote,
   Fact,
+  Faces,
   Field,
-  Headline,
+  FormScreen,
   Heading,
   Icon,
   icons,
   inputStyles,
-  Label,
   linkStyles,
   listStyles,
   Loading,
-  pageStyles,
   Pill,
-  Split,
+  Pinned,
   Strip,
   Sure,
   TickBox,
+  useCopy,
+  Wordmark,
 } from "./ui";
 
 type Hook = ReturnType<typeof useInvite>;
@@ -58,7 +58,7 @@ export function InvitePage({ token }: { token: string }) {
   const opened = trip.documents.find((d) => d.id === view.get("doc"));
   if (opened) return <DocumentView document={opened} source={source} onBack={() => view.close()} />;
 
-  const owed = trip.costs.find((c) => c.id === view.get("pay") && c.status === "unpaid");
+  const owed = trip.costs.find((c) => c.id === view.get("pay") && c.status !== "paid");
   if (owed) {
     return (
       <Pay
@@ -67,22 +67,16 @@ export function InvitePage({ token }: { token: string }) {
         busy={pay.isPending}
         error={pay.error}
         onBack={() => view.close()}
-        onPaid={(screenshot) => pay.mutate({ costId: owed.id, paid: true, screenshot }, { onSuccess: () => view.close() })}
+        onPaid={(screenshot) => pay.mutate({ costId: owed.id, paid: true, screenshot })}
+        onUndo={() => pay.mutate({ costId: owed.id, paid: false })}
       />
     );
   }
 
-  const facts = (
-    <div className="flex flex-wrap gap-x-4.5 gap-y-1.5">
-      {trip.startDate && <Fact icon={icons.calendar}>{shortTripDates(trip)}</Fact>}
-      <Fact icon={icons.people}>{trip.going} going</Fact>
-    </div>
-  );
   return trip.me?.approved ? (
     <Going
       trip={trip}
       me={trip.me}
-      facts={facts}
       hook={hook}
       saved={saved}
       open={(key, id) => {
@@ -91,79 +85,99 @@ export function InvitePage({ token }: { token: string }) {
       }}
     />
   ) : (
-    <Invited trip={trip} facts={facts} answer={hook.answer} />
+    <Invited trip={trip} answer={hook.answer} />
   );
 }
 
 /** Before the organiser approves: the photo, the question, and the plan without times or names. */
-function Invited({ trip, facts, answer }: { trip: Invite; facts: ReactNode; answer: Hook["answer"] }) {
+function Invited({ trip, answer }: { trip: Invite; answer: Hook["answer"] }) {
   return (
-    <div className={`${pageStyles} max-lg:pt-[calc(env(safe-area-inset-top)+1.25rem)]! pb-8 lg:flex-row lg:gap-14`}>
-      <Picture photo={trip.photo} art={artOfCover(trip.cover)} first className="leaf h-82.5 w-full lg:sticky lg:top-12 lg:h-[calc(100dvh-6rem)] lg:max-h-180 lg:w-1/2" />
-      <div className="flex min-w-0 flex-1 flex-col gap-5.5 lg:pt-6">
-        <div className="flex flex-col gap-2.5">
-          <Headline icon={icons.case} label="You’re invited">
-            Come to <em>{trip.place}</em> with {trip.organiser}
-          </Headline>
-          {facts}
+    <div className="flex min-h-dvh flex-col lg:mx-auto lg:min-h-0 lg:max-w-5xl lg:px-8 lg:py-12">
+      <div className="flex flex-1 flex-col lg:min-h-150 lg:flex-row lg:overflow-hidden lg:rounded-[32px] lg:border lg:border-line lg:bg-white lg:shadow-lift">
+        <section className="relative isolate flex h-88 shrink-0 flex-col items-center gap-5 px-5 pt-[calc(env(safe-area-inset-top)+1.5rem)] text-white lg:h-auto lg:w-1/2 lg:pt-8">
+          <Picture photo={trip.photo} art={artOfCover(trip.cover)} first className="absolute! inset-0 -z-10" />
+          <div className="scrim absolute inset-0 -z-10" />
+          <Wordmark />
+          <div className="glass flex max-w-full flex-col gap-1.5 self-start rounded-2xl px-5 py-3 font-semibold">
+            <Fact icon={icons.pin}>{trip.place}</Fact>
+            {trip.startDate && <Fact icon={icons.calendar}>{tripDates(trip)}</Fact>}
+          </div>
+        </section>
+        <div className="relative -mt-7 flex min-w-0 flex-1 flex-col gap-5 rounded-t-[28px] bg-ground px-5 pt-7 pb-8 lg:m-0 lg:justify-center lg:rounded-none lg:bg-transparent lg:p-12">
+          <h1 className="text-[30px] leading-[1.12] font-bold tracking-[-0.02em] text-balance break-words lg:text-4xl">
+            Come to {trip.place} with {trip.organiser}
+          </h1>
+          <p className="flex items-center gap-2.5 self-start rounded-full bg-mint px-4 py-1.5 font-semibold">
+            <Icon path={icons.people} size={20} />
+            {trip.going} going
+          </p>
+          <Answer trip={trip} answer={answer} />
+          <p className="self-center rounded-lg bg-mint px-3 py-1.5 text-sm font-medium">No account required</p>
+          {trip.startDate && trip.stops.length > 0 && (
+            <details className="group border-t border-line pt-1">
+              <summary className="flex min-h-13 cursor-pointer list-none items-center gap-3.5 rounded-lg text-[17px] font-medium [&::-webkit-details-marker]:hidden">
+                <Icon path={icons.list} />
+                <span className="flex-1">Itinerary preview</span>
+                <span className="group-open:rotate-90">
+                  <Icon path={icons.next} size={18} weight={2} />
+                </span>
+              </summary>
+              <dl className={listStyles}>
+                {byDay(trip).map(({ day, date, stops }) => (
+                  <div key={day} className="flex gap-3.5 py-3 text-[15px]">
+                    <dt className="w-9.5 shrink-0 font-bold">{weekday(date)}</dt>
+                    <dd className="min-w-0 break-words">{stops.map((s) => s.name).join(", ")}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="px-1 pt-3 text-sm text-muted">Times and names stay hidden until {trip.organiser} approves you.</p>
+            </details>
+          )}
         </div>
-        <Answer trip={trip} answer={answer} />
-        <Sure>No app or login needed. Times and names stay hidden until {trip.organiser} approves you.</Sure>
-        {trip.startDate && trip.stops.length > 0 && (
-          <section className="flex flex-col gap-2.5">
-            <Heading>The plan so far</Heading>
-            <dl className={listStyles}>
-              {byDay(trip).map(({ day, date, stops }) => (
-                <div key={day} className="flex gap-3.5 py-3 text-[15px]">
-                  <dt className="w-9.5 shrink-0 font-semibold text-label">{weekday(date)}</dt>
-                  <dd className="min-w-0 break-words">{stops.map((s) => s.name).join(", ")}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        )}
       </div>
     </div>
   );
 }
 
 /** After the organiser approves: the friend's own part first, then the full plan. */
-function Going({ trip, me, facts, hook, saved, open }: { trip: Invite; me: NonNullable<Invite["me"]>; facts: ReactNode; hook: Hook; saved: string[]; open: (key: "doc" | "pay", id: string) => void }) {
+function Going({ trip, me, hook, saved, open }: { trip: Invite; me: NonNullable<Invite["me"]>; hook: Hook; saved: string[]; open: (key: "doc" | "pay", id: string) => void }) {
   const [changing, setChanging] = useState(false);
   const days = daysAway(trip);
   const settled = trip.costs.filter((c) => c.status !== "unpaid");
   const { pay, finishTask, setId, answer } = hook;
   return (
-    <div className={`${pageStyles} pb-8`}>
-      <div className="flex flex-col gap-2.5">
-        <Headline big icon={me.reply === "in" ? icons.check : icons.people} label={`${{ in: "You’re going", maybe: "You said maybe", no: "You can’t come" }[me.reply]}, ${me.name}`}>
-          {days !== null && days > 1 ? (
-            <>
-              {trip.place} in <em>{days} days</em>
-            </>
-          ) : days === 1 || days === 0 ? (
-            <>
-              {trip.place} starts <em>{days === 1 ? "tomorrow" : "today"}</em>
-            </>
-          ) : (
-            <>
-              Your <em>{trip.place}</em> trip
-            </>
-          )}
-        </Headline>
-        {facts}
-      </div>
+    <div className="lg:mx-auto lg:max-w-[1160px] lg:px-8 lg:pt-8 lg:pb-12">
+      <section className="relative isolate flex h-80 flex-col px-5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-12 text-white lg:h-64 lg:overflow-hidden lg:rounded-3xl lg:p-9">
+        <Picture photo={trip.photo} art={artOfCover(trip.cover)} wide first className="absolute! inset-0 -z-10" />
+        <div className="scrim lg:scrim-side absolute inset-0 -z-10" />
+        <Wordmark />
+        <div className="mt-auto flex items-end justify-between gap-4">
+          <div className="flex min-w-0 flex-col items-start gap-1.5">
+            <h1 className="text-[40px] leading-none font-bold tracking-[-0.03em] break-words lg:text-5xl">{trip.place}</h1>
+            {trip.startDate && (
+              <div className="font-medium">
+                <Fact icon={icons.calendar}>{tripDates(trip)}</Fact>
+              </div>
+            )}
+            {days !== null && days >= 0 && <p className="glass mt-1 rounded-full px-3.5 py-1.5 font-medium">{countdown(trip)}</p>}
+          </div>
+          <Faces names={[trip.organiser, ...trip.friends]} />
+        </div>
+      </section>
+      <div className="relative -mt-7 rounded-t-[28px] bg-ground px-5 pt-6 pb-8 lg:m-0 lg:rounded-none lg:px-0 lg:pb-0">
       <Columns
         top={
           <>
-            <Picture photo={trip.photo} art={artOfCover(trip.cover)} first className="leaf h-47.5 w-full" />
-
+            <p className="flex items-center gap-3 rounded-2xl bg-mint px-4.5 py-3 text-[17px] font-bold break-words">
+              <Icon path={me.reply === "in" ? icons.check : icons.people} />
+              {{ in: "You’re going", maybe: "You said maybe", no: "You can’t come" }[me.reply]}, {me.name}
+            </p>
             {trip.costs
               .filter((c) => c.status === "unpaid")
               .map((cost) => (
                 <Strip
                   key={cost.id}
-                  icon={icons.rupee}
+                  icon={iconOfThing(cost.name, icons.wallet)}
                   title={`Pay ${rupees(cost.amount)} for ${cost.name}`}
                   note={cost.dueDate ? capital(dueText(cost.dueDate)) : `Straight to ${trip.organiser}`}
                   onClick={() => open("pay", cost.id)}
@@ -172,7 +186,6 @@ function Going({ trip, me, facts, hook, saved, open }: { trip: Invite; me: NonNu
             {settled.length > 0 && (
               <section className="flex flex-col gap-2.5">
                 <Heading>Your share</Heading>
-                <ErrorNote error={pay.error} />
                 <ul className={listStyles}>
                   {settled.map((cost) => (
                     <li key={cost.id} className="py-3">
@@ -184,12 +197,10 @@ function Going({ trip, me, facts, hook, saved, open }: { trip: Invite; me: NonNu
                         {cost.status === "paid" ? <Pill look="good">Paid</Pill> : <Pill look="wait">Waiting for a check</Pill>}
                       </div>
                       {cost.status === "said" && (
-                        <>
-                          <p className="mt-2 text-sm text-muted">{trip.organiser} will confirm once the money shows in their bank.</p>
-                          <button type="button" disabled={pay.isPending} onClick={() => pay.mutate({ costId: cost.id, paid: false })} className={linkStyles}>
-                            I haven’t paid yet
-                          </button>
-                        </>
+                        <button type="button" onClick={() => open("pay", cost.id)} className={linkStyles}>
+                          See this payment
+                          <Icon path={icons.next} size={15} weight={2} />
+                        </button>
                       )}
                     </li>
                   ))}
@@ -219,7 +230,7 @@ function Going({ trip, me, facts, hook, saved, open }: { trip: Invite; me: NonNu
             {trip.documents.length > 0 && (
               <section className="flex flex-col gap-2.5">
                 <Heading>Tickets</Heading>
-                <DocumentList documents={trip.documents} note={(d) => (saved.includes(d.fileId) ? "Saved on this device" : "Tap to open")} onOpen={(id) => open("doc", id)} />
+                <DocumentList documents={trip.documents} saved={saved} note={(d) => (saved.includes(d.fileId) ? "Saved on this device" : "Tap to open")} onOpen={(id) => open("doc", id)} />
               </section>
             )}
           </>
@@ -253,7 +264,6 @@ function Going({ trip, me, facts, hook, saved, open }: { trip: Invite; me: NonNu
               </Heading>
               <Timeline
                 stops={stops}
-                tripPhoto={trip.photo}
                 end={icons.map}
                 wrap={(stop, content, className) => (
                   <a href={mapOfPlace(stop.name, trip.place)} target="_blank" rel="noreferrer" aria-label={`Open map for ${stop.name}`} className={className}>
@@ -264,9 +274,10 @@ function Going({ trip, me, facts, hook, saved, open }: { trip: Invite; me: NonNu
             </section>
           ))
         ) : (
-          <p className="text-[15px] text-muted">The plan isn’t ready yet. Check back here later.</p>
+          <p className={`p-5 text-[15px] text-muted ${cardStyles}`}>The plan isn’t ready yet. Check back here later.</p>
         )}
       </Columns>
+      </div>
     </div>
   );
 }
@@ -288,7 +299,7 @@ function Answer({ trip, answer }: { trip: Invite; answer: Hook["answer"] }) {
 
   if (me && !changing) {
     return (
-      <section role="status" className="flex flex-col items-start gap-1 rounded-3xl bg-cream p-4.5">
+      <section role="status" className="flex flex-col items-start gap-1 rounded-2xl bg-mint p-4.5">
         <p className="text-[17px] font-semibold break-words">
           {{ in: "You’re in", maybe: "You said maybe", no: "You said you can’t come" }[me.reply]}, {me.name}
         </p>
@@ -300,8 +311,8 @@ function Answer({ trip, answer }: { trip: Invite; answer: Hook["answer"] }) {
     );
   }
   return (
-    <section aria-label="Your answer" className="flex flex-col gap-5.5">
-      <Field label="Your name">
+    <section aria-label="Your answer" className="flex flex-col gap-4">
+      <Field label="Your name" icon={icons.person}>
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="given-name" placeholder="Name your friends know" className={inputStyles} />
       </Field>
       <Replies name={name} answer={answer} onDone={() => setChanging(false)} />
@@ -319,14 +330,14 @@ function Replies({ name, answer, onDone }: { name: string; answer: Hook["answer"
   return (
     <>
       <ErrorNote error={problem ?? answer.error} />
-      <Button icon={icons.check} disabled={answer.isPending} onClick={() => reply("in")}>
-        I’m in
-      </Button>
-      <div className="grid grid-cols-2 gap-2.5">
-        <Button look="outline" disabled={answer.isPending} onClick={() => reply("maybe")}>
+      <div className="grid grid-cols-3 gap-2.5">
+        <Button className="px-2!" disabled={answer.isPending} onClick={() => reply("in")}>
+          I’m in
+        </Button>
+        <Button look="outline" className="px-2!" disabled={answer.isPending} onClick={() => reply("maybe")}>
           Maybe
         </Button>
-        <Button look="outline" disabled={answer.isPending} onClick={() => reply("no")}>
+        <Button look="outline" className="px-2!" disabled={answer.isPending} onClick={() => reply("no")}>
           Can’t
         </Button>
       </div>
@@ -349,6 +360,7 @@ function Pay({
   error,
   onBack,
   onPaid,
+  onUndo,
 }: {
   trip: Invite;
   cost: Invite["costs"][number];
@@ -356,7 +368,9 @@ function Pay({
   error: Error | null;
   onBack: () => void;
   onPaid: (screenshot: File | null) => void;
+  onUndo: () => void;
 }) {
+  const { copied, copy } = useCopy(trip.upiId ?? "");
   const [screenshot, setScreenshot] = useState<File | null>(null);
   // The standard UPI link. Some UPI apps refuse it for personal IDs, so the ID can be copied too.
   const upi =
@@ -365,50 +379,75 @@ function Pay({
       .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
       .join("&")}`;
   return (
-    <Split
-      dark={
+    <FormScreen to={onBack} back="Back to the trip" title={`Pay ${trip.organiser}`} note={cost.dueDate ? capital(dueText(cost.dueDate)) : undefined}>
+      <section className="rounded-2xl bg-mint p-5">
+        <p className="flex items-center gap-3 text-[17px] font-semibold break-words">
+          <Icon path={iconOfThing(cost.name, icons.wallet)} />
+          {cost.name}
+        </p>
+        <p className="mt-1 text-[34px] leading-tight font-bold tracking-[-0.02em]">{rupees(cost.amount)}</p>
+        <p className="text-[15px]">Your share (1 of {trip.going})</p>
+      </section>
+      {cost.status === "said" ? (
         <>
-          <Back look="dark" to={onBack} label="Back to the trip" />
-          <Headline dark icon={icons.rupee} label={cost.name} note={cost.dueDate ? capital(dueText(cost.dueDate)) : undefined}>
-            Send {trip.organiser} <em>{rupees(cost.amount)}</em>
-          </Headline>
+          <section role="status" className="flex gap-3.5 rounded-2xl bg-mint p-4.5">
+            <Icon path={icons.clock} size={26} />
+            <div>
+              <h2 className="text-[17px] font-bold">Pending organiser confirmation</h2>
+              <p className="mt-0.5 text-[15px]">Your payment is noted. {trip.organiser} confirms it once the money shows in their bank.</p>
+            </div>
+          </section>
+          <ErrorNote error={error} />
+          <Pinned>
+            <Button onClick={onBack}>Back to the trip</Button>
+            <Button look="text" disabled={busy} onClick={onUndo}>
+              I haven’t paid yet
+            </Button>
+          </Pinned>
+        </>
+      ) : (
+        <>
           {upi ? (
             <>
-              <div className="flex items-center gap-3 rounded-3xl bg-white p-3 pl-4.5 text-ink">
-                <p className="min-w-0 flex-1">
-                  <span className="block text-[13px] text-muted">UPI ID</span>
-                  <span className="text-base font-semibold break-all select-all">{trip.upiId}</span>
-                </p>
-                <CopyButton text={trip.upiId!} label="Copy" className="min-h-11.5! shrink-0 px-4!" />
-              </div>
+              <section className="flex flex-col gap-2">
+                <h2 className="font-semibold">Pay to organiser</h2>
+                <div className="flex items-center gap-3.5 rounded-2xl bg-soft py-1.5 pr-1.5 pl-4">
+                  <Icon path={icons.swap} />
+                  <span className="min-w-0 flex-1 text-[17px] font-medium break-all select-all">{trip.upiId}</span>
+                  <button type="button" aria-label="Copy the UPI ID" onClick={copy} className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2 text-sm font-semibold hover:bg-mint">
+                    <Icon path={copied ? icons.check : icons.copy} />
+                    <span role="status">{copied && "Copied"}</span>
+                  </button>
+                </div>
+              </section>
               {/* Computers have no UPI app to open. */}
               <a href={upi} className={`${buttonStyles.main} lg:hidden`}>
-                <Icon path={icons.arrow} size={19} />
-                Open my UPI app
+                <Icon path={icons.swap} />
+                Pay via UPI
               </a>
-              <p className="text-sm text-night-muted">
+              <p className="-mt-1 px-1 text-sm text-muted">
                 <span className="lg:hidden">If your app refuses, copy the UPI ID and pay from there.</span>
                 <span className="max-lg:hidden">Pay this UPI ID from the UPI app on your phone.</span>
               </p>
             </>
           ) : (
-            <p className="rounded-3xl bg-night-soft p-4.5 text-[15px]">{trip.organiser} hasn’t added a UPI ID yet. Ask them how to pay.</p>
+            <p className="rounded-2xl bg-amber p-4.5 text-[15px]">{trip.organiser} hasn’t added a UPI ID yet. Ask them how to pay.</p>
           )}
+          <section className="flex flex-col gap-2">
+            <h2 className="font-semibold">
+              Payment screenshot <span className="font-normal text-muted">(optional)</span>
+            </h2>
+            <FilePicker label="Add screenshot" icon={icons.image} accept="image/*" file={screenshot} onChoose={setScreenshot} />
+          </section>
+          <Sure>{trip.organiser} confirms when the money shows in their bank. Tripmate never holds it.</Sure>
+          <ErrorNote error={error} />
+          <Pinned>
+            <Button look="outline" icon={icons.check} disabled={busy} onClick={() => onPaid(screenshot)}>
+              {busy ? "Sending…" : "I’ve paid"}
+            </Button>
+          </Pinned>
         </>
-      }
-    >
-      <div className="flex flex-col gap-1.5">
-        <Label icon={icons.check}>Once you’ve paid</Label>
-        <h2 className="text-[21px] leading-snug font-semibold break-words">Let {trip.organiser} know</h2>
-      </div>
-      <FilePicker label="Add a screenshot (optional)" icon={icons.camera} accept="image/*" file={screenshot} onChoose={setScreenshot} />
-      <Sure>{trip.organiser} confirms when the money shows in their bank. Tripmate never holds it.</Sure>
-      <div className="mt-auto flex flex-col gap-4.5">
-        <ErrorNote error={error} />
-        <Button look="dark" icon={icons.check} disabled={busy} onClick={() => onPaid(screenshot)}>
-          {busy ? "Sending…" : "I’ve paid"}
-        </Button>
-      </div>
-    </Split>
+      )}
+    </FormScreen>
   );
 }

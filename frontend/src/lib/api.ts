@@ -61,12 +61,12 @@ export function useMe() {
   };
 }
 
-export function useTrip(id: string) {
+export function useTrip(id: string | undefined) {
   const { status } = useSession();
   return useQuery({
-    queryKey: tripKey(id),
-    queryFn: () => request<TripDetail>("GET", `/trips/${encodeURIComponent(id)}`),
-    enabled: status === "in",
+    queryKey: tripKey(id ?? ""),
+    queryFn: () => request<TripDetail>("GET", `/trips/${encodeURIComponent(id!)}`),
+    enabled: status === "in" && !!id,
   });
 }
 

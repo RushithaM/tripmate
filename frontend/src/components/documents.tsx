@@ -5,7 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { isSaved, keepOnly, loadFile } from "@/lib/files";
 import { drawPage, openPdf, savePdfReader } from "@/lib/pdf";
-import { Back, Button, Columns, ErrorNote, Headline, Icon, icons, pageStyles } from "./ui";
+import { iconOfThing } from "./picture";
+import { Button, cardStyles, Columns, ErrorNote, Headline, Icon, icons, pageStyles, Pill, rowsStyles, rowStyles, RowIcon, SubTop } from "./ui";
 
 export const kinds: { kind: DocumentKind; heading: string; option: string; icon: string }[] = [
   { kind: "travel", heading: "Travel", option: "Travel ticket", icon: icons.train },
@@ -40,22 +41,32 @@ export function useSavedDocuments({ scope, getUrl }: Source, documents: Document
   return saved;
 }
 
-export function DocumentList({ documents, note, onOpen }: { documents: Document[]; note: (document: Document) => string; onOpen: (id: string) => void }) {
+export function DocumentList({ documents, note, saved, onOpen }: { documents: Document[]; note: (document: Document) => string; saved: string[]; onOpen: (id: string) => void }) {
   return (
-    <ul className="flex flex-col gap-3">
+    <ul className={rowsStyles}>
       {documents.map((d) => (
-        <li key={d.id}>
-          <button type="button" onClick={() => onOpen(d.id)} className="flex w-full cursor-pointer items-center gap-3.5 rounded-3xl bg-white py-3.5 pr-4 pl-3.5 text-left shadow-card hover:bg-soft">
-            <span className="flex size-13 shrink-0 items-center justify-center rounded-[18px] bg-cream text-label">
-              <Icon path={kindOf(d).icon} size={24} />
-            </span>
+        <li key={d.id} className={rowStyles}>
+          <button type="button" onClick={() => onOpen(d.id)} className="flex min-h-18 w-full cursor-pointer items-center gap-4 py-2.5 text-left hover:text-teal-ink">
+            <RowIcon path={iconOfThing(d.name, kindOf(d).icon)} />
             <span className="min-w-0 flex-1">
-              <span className="block text-base leading-tight font-semibold break-words">{d.name}</span>
-              <span className="mt-0.5 block text-[13px] text-muted">{note(d)}</span>
+              <span className="block text-[17px] leading-snug font-bold break-words">{d.name}</span>
+              <span className="block text-sm text-muted">
+                <span className="max-lg:hidden">{kindOf(d).heading} • </span>
+                {note(d)}
+              </span>
             </span>
-            <span className="text-muted">
-              <Icon path={icons.next} size={18} />
+            {saved.includes(d.fileId) && (
+              <span className="max-lg:hidden">
+                <Pill look="good" icon={icons.check}>
+                  Available offline
+                </Pill>
+              </span>
+            )}
+            <span className="flex flex-col items-center text-[11px] font-bold">
+              <Icon path={d.type === "application/pdf" ? icons.file : icons.image} />
+              {d.type === "application/pdf" ? "PDF" : "Photo"}
             </span>
+            <Icon path={icons.next} size={17} weight={2} />
           </button>
         </li>
       ))}
@@ -73,10 +84,8 @@ export function DocumentView({ document, source, onBack, children }: { document:
   });
   return (
     <div className={`${pageStyles} pb-8`}>
-      <Back to={onBack} label="Back to documents" />
-      <Headline icon={kindOf(document).icon} label={kindOf(document).option}>
-        {document.name}
-      </Headline>
+      <SubTop to={onBack} label="Back to documents" />
+      <Headline note={kindOf(document).option}>{document.name}</Headline>
       <Columns
         bottom={
           <>
@@ -98,12 +107,12 @@ export function DocumentView({ document, source, onBack, children }: { document:
 }
 
 const Opening = () => (
-  <p role="status" className="rounded-[28px] bg-white py-32 text-center text-sm text-muted shadow-card">
+  <p role="status" className={`py-32 text-center text-sm text-muted ${cardStyles}`}>
     Opening…
   </p>
 );
 
-const frame = "h-auto w-full rounded-[28px] bg-white shadow-card";
+const frame = "h-auto w-full rounded-2xl border border-line bg-white shadow-card";
 
 function FilePreview({ file, name }: { file: Blob; name: string }) {
   const url = useObjectUrl(file);

@@ -50,6 +50,8 @@ const toTrip = (t: typeof trips.$inferSelect, counts = alone) => ({
   startDate: t.startDate,
   endDate: t.endDate,
   cover: t.cover,
+  name: t.name,
+  notes: t.notes,
   photo: t.photo,
   photoChecked: t.photoChecked,
 });
@@ -58,6 +60,8 @@ const toStop = (s: typeof stops.$inferSelect) => ({
   name: s.name,
   day: s.day,
   time: s.time,
+  category: s.category,
+  notes: s.notes,
   visited: s.visitedAt !== null,
   photo: s.photo,
   photoChecked: s.photoChecked,

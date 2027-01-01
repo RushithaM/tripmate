@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 import { useTrip } from "@/lib/api";
 import { Guard } from "./guard";
-import { Back, ErrorNote, Loading, screenStyles } from "./ui";
+import { ErrorNote, Loading, screenStyles, SubTop } from "./ui";
 
 /** Loads the trip in the address, for people who are logged in, and passes it on. */
 export function TripPage({ children }: { children: (trip: TripDetail) => ReactNode }) {
@@ -25,7 +25,7 @@ function Load({ id, children }: { id: string; children: (trip: TripDetail) => Re
   if (!error) return <Loading />;
   return (
     <div className={screenStyles}>
-      <Back to="/" label="Back to my trips" />
+      <SubTop to="/" label="My trips" />
       <ErrorNote error={error} onRetry={() => refetch()} />
     </div>
   );

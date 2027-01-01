@@ -75,6 +75,26 @@ describe("trips", () => {
     expect(places).toEqual(["Goa", "Ladakh", "Meghalaya"]);
   });
 
+  it("keeps the trip name, notes and a place's category until they are cleared, and never shows notes to friends", async () => {
+    const id = await newTrip(asha, { ...goa, name: "Goa Getaway", notes: "Beaches and food" });
+    const place = { name: "Baga", day: 1, time: null, category: "beach", notes: "Sunset" };
+    const stopId = (await call("POST", `/trips/${id}/stops`, asha, place)).json().id;
+    const read = async () => (await call("GET", `/trips/${id}`, asha)).json();
+
+    await call("PUT", `/trips/${id}`, asha, goa); // an older version of the app doesn't send the new fields
+    await call("PATCH", `/trips/${id}/stops/${stopId}`, asha, { visited: true });
+    expect(await read()).toMatchObject({ name: "Goa Getaway", notes: "Beaches and food", stops: [place] });
+
+    const token = (await call("POST", `/trips/${id}/share`, asha)).json().shareToken;
+    const shared = await call("GET", `/join/${token}`);
+    expect(shared.json().stops).toMatchObject([{ name: "Baga", category: "beach" }]);
+    expect(shared.body).not.toMatch(/Sunset|Beaches and food/);
+
+    await call("PUT", `/trips/${id}`, asha, { ...goa, name: null, notes: null });
+    await call("PATCH", `/trips/${id}/stops/${stopId}`, asha, { category: null, notes: null });
+    expect(await read()).toMatchObject({ name: null, notes: null, stops: [{ category: null, notes: null }] });
+  });
+
   it.each([
     [{ ...goa, place: "  " }, "Enter a place"],
     [{ ...goa, endDate: null }, "Add both dates, or leave both empty"],

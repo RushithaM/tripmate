@@ -63,6 +63,11 @@ export const shortDay = (date: string) => format(date, { day: "numeric", month: 
 /** "due 5 January", or "was due 5 January" once the day has passed. */
 export const dueText = (date: string, now = today()) => `${date < now ? "was due" : "due"} ${shortDay(date)}`;
 
+export const byDate = (date: string) => `By ${format(date, { day: "numeric", month: "short" })}`;
+/** "Fri, 22 Jan 2027" */
+export const fullDay = (date: string) => `${weekday(date)}, ${format(date, { day: "numeric", month: "short", year: "numeric" })}`;
+export const monthOf = (date: string) => format(date, { month: "short" });
+
 /** Starts a line: "Due 5 January". */
 export const capital = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
 

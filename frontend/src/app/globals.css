@@ -1,42 +1,48 @@
 @import "tailwindcss";
-@import "@fontsource-variable/plus-jakarta-sans";
-@import "@fontsource-variable/plus-jakarta-sans/wght-italic.css";
+@import "@fontsource-variable/albert-sans";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
-  --color-ink: #10211f;
-  --color-muted: #5c6864;
-  --color-ground: #faf4ef;
-  --color-soft: #f6ede4;
-  --color-line: #e9e0d6;
-  --color-edge: #8f867a;
-  --color-gold: #d2a54a;
-  --color-gold-dark: #c4953a;
-  --color-label: #7d6018;
-  --color-accent: #8a6a1c;
-  --color-cream: #f4e8cb;
-  --color-trail: #e2d2ae;
-  --color-night: #0a2421;
-  --color-night-soft: #17332f;
-  --color-night-line: #2c4a45;
-  --color-night-muted: #b7c5c0;
-  --color-glow: #e3bf70;
-  --color-glow-soft: #f3dda6;
-  --color-paid: #e3ebe7;
-  --color-paid-ink: #0f4a44;
+  --font-sans: "Albert Sans Variable", system-ui, sans-serif;
+  --color-ink: #0b1f33;
+  --color-muted: #536371;
+  --color-ground: #fbfcfd;
+  --color-soft: #f2f5f7;
+  --color-line: #e2e8ec;
+  --color-edge: #c9d3da;
+  --color-navy: #0d3040;
+  --color-navy-dark: #164a5f;
+  --color-mint: #d9f2ef;
+  --color-mint-dark: #c2e8e3;
+  --color-teal: #2fae9f;
+  --color-teal-ink: #0d5f58;
+  --color-good: #ddf4e8;
+  --color-good-ink: #11643d;
+  --color-done: #16875a;
+  --color-amber: #fdf0dc;
+  --color-amber-ink: #9a4f07;
   --color-alert: #b3261e;
-  --shadow-card: 0 1px 2px rgb(16 33 31 / 0.04), 0 8px 24px rgb(74 52 20 / 0.07);
-  --shadow-bar: 0 10px 34px rgb(74 52 20 / 0.16);
-  --shadow-plus: 0 6px 18px rgb(146 106 24 / 0.35);
+  --shadow-card: 0 1px 2px rgb(11 31 51 / 0.03), 0 4px 14px rgb(11 31 51 / 0.04);
+  --shadow-lift: 0 18px 48px rgb(11 31 51 / 0.16);
 }
 
+/* Keeps white words readable on any photo. */
 @utility scrim {
-  background: linear-gradient(to top, rgb(6 24 21 / 0.86), rgb(6 24 21 / 0.38) 48%, rgb(6 24 21 / 0) 82%);
+  background: linear-gradient(to top, rgb(7 28 40 / 0.72), rgb(7 28 40 / 0.22) 50%, rgb(7 28 40 / 0.1) 68%, rgb(7 28 40 / 0.5));
+}
+@utility scrim-side {
+  background:
+    linear-gradient(to right, rgb(7 28 40 / 0.62), rgb(7 28 40 / 0.12) 55%, rgb(7 28 40 / 0) 75%),
+    linear-gradient(to top, rgb(7 28 40 / 0.3), rgb(7 28 40 / 0) 50%);
+}
+@utility glass {
+  border: 1px solid rgb(255 255 255 / 0.35);
+  background: rgb(20 50 62 / 0.42);
+  backdrop-filter: blur(14px);
 }
 
-/* The leaf-shaped photo frame. */
-@utility leaf {
-  border-radius: 36px 130px 36px 130px;
+:root {
+  /* The phone's bottom bar, with the space the phone itself keeps free. */
+  --bar: calc(env(safe-area-inset-bottom) + 4.75rem);
 }
 
 body {
@@ -45,11 +51,18 @@ body {
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-label);
+  outline: 3px solid var(--color-teal);
   outline-offset: 2px;
 }
-.bg-night :focus-visible {
-  outline-color: var(--color-glow);
+
+/* Menus that hang from the top bar. */
+[popover] {
+  inset: calc(env(safe-area-inset-top) + 4rem) 1rem auto auto;
+  margin: 0;
+  color: inherit;
+}
+dialog::backdrop {
+  background: rgb(7 28 40 / 0.45);
 }
 
 /* The website's motion. Everything has its finished look without it, as in browsers that can't tie motion to scrolling. */
@@ -59,35 +72,19 @@ body {
     transform: translateY(22px);
   }
 }
-@keyframes rise {
-  from {
-    transform: translateY(105%);
-  }
-}
 @keyframes invite {
   50% {
-    box-shadow: 0 0 0 12px rgb(210 165 74 / 0.25);
+    box-shadow: 0 0 0 12px rgb(47 174 159 / 0.25);
+  }
+}
+@keyframes fill {
+  from {
+    transform: scaleX(0);
   }
 }
 @keyframes draw {
   from {
     transform: scaleY(0);
-  }
-}
-@keyframes pop {
-  from {
-    transform: scale(0);
-  }
-}
-@keyframes fan {
-  from {
-    rotate: 0deg;
-    translate: 0;
-  }
-}
-@keyframes settle {
-  from {
-    transform: scale(1.25);
   }
 }
 @media (min-width: 64rem) {
@@ -103,9 +100,6 @@ body {
   html:has([data-wide]) {
     scroll-behavior: smooth;
   }
-  .rise {
-    animation: rise 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-  }
 }
 .invite {
   animation: invite 2.4s ease-in-out infinite;
@@ -116,25 +110,17 @@ body {
     animation-timeline: view();
     animation-range: entry 5% cover 28%;
   }
+  .scroll-fill {
+    transform-origin: left;
+    animation: fill linear backwards;
+    animation-timeline: view();
+    animation-range: entry 40% cover 45%;
+  }
   .scroll-draw {
     transform-origin: top;
     animation: draw linear backwards;
     animation-timeline: view();
     animation-range: entry 30% cover 62%;
-  }
-  .scroll-pop {
-    animation: pop linear backwards;
-    animation-timeline: view();
-    animation-range: entry 20% cover 22%;
-  }
-  .scroll-fan {
-    animation: fan linear backwards;
-    animation-timeline: view();
-    animation-range: entry 30% cover 50%;
-  }
-  .scroll-settle {
-    animation: settle linear backwards;
-    animation-timeline: view();
   }
 }
 

@@ -115,6 +115,7 @@ export const joinRoutes = (db: Db, files: Files | null) => async (app: FastifyIn
           name: s.name,
           day: s.day,
           time: approved ? s.time : null,
+          category: s.category,
           photo: s.photo,
         })),
         friends: approved ? going.map((m) => m.name) : [],
