@@ -7,7 +7,7 @@ import { CostForm } from "@/components/cost-form";
 import { UpiRow } from "@/components/edit-row";
 import { PaidCard } from "@/components/paid-card";
 import { TripPage } from "@/components/trip-page";
-import { Bar, Button, ErrorNote, Headline, icons, Loading, Pill, screenStyles, Strip, Sure } from "@/components/ui";
+import { Bar, Button, Columns, ErrorNote, Headline, icons, Loading, pageStyles, Pill, Strip, Sure } from "@/components/ui";
 import { useMoney, useMoneyActions } from "@/lib/api";
 import { dueText, rupees } from "@/lib/dates";
 import { useView } from "@/lib/view";
@@ -32,7 +32,7 @@ function Money({ trip }: { trip: Trip }) {
     view.open("add");
   };
   return (
-    <div className={`${screenStyles} pb-32`}>
+    <div className={`${pageStyles} pb-32`}>
       <TripTop trip={trip} />
       {money ? <Costs trip={trip} money={money} onAdd={add} /> : error ? <ErrorNote error={error} onRetry={() => refetch()} /> : <Loading />}
       <TripBar trip={trip} current="money" plus={{ label: "Add a shared cost", onClick: add }} />
@@ -47,7 +47,17 @@ function Costs({ trip, money: { costs, upiId }, onAdd }: { trip: Trip; money: Mo
   const said = costs.flatMap((cost) => cost.shares.filter((s) => s.status === "said").map((share) => ({ cost, share })));
   return (
     <>
-      <Headline icon={icons.rupee} label="Shared costs">
+      <Headline
+        icon={icons.rupee}
+        label="Shared costs"
+        action={
+          costs.length > 0 && (
+            <Button icon={icons.plus} onClick={onAdd}>
+              Add a shared cost
+            </Button>
+          )
+        }
+      >
         {costs.length === 0 ? (
           <>
             Split it <em>fairly</em>
@@ -66,36 +76,42 @@ function Costs({ trip, money: { costs, upiId }, onAdd }: { trip: Trip; money: Mo
           </>
         )}
       </Headline>
-      {costs.length === 0 ? (
-        <>
-          <p className="text-[15px] text-muted">Add what everyone shares, such as the hotel. Friends pay you directly, and you see who still owes.</p>
-          <Button look="outline" icon={icons.plus} onClick={onAdd}>
-            Add a shared cost
-          </Button>
-        </>
-      ) : (
-        <PaidCard label="Paid so far" paid={paid} total={total} />
-      )}
-      {said.map(({ cost, share }) => (
-        <Strip
-          key={cost.id + share.memberId}
-          icon={icons.bell}
-          href={`/trips/${trip.id}/money/${cost.id}?confirm=${share.memberId}`}
-          title={`${share.name} says they paid ${rupees(cost.amount)}`}
-          note="Check your bank, then confirm"
-        />
-      ))}
-      {costs.length > 0 && (
-        <div className="flex flex-col gap-3">
-          {costs.map((cost) => (
-            <CostCard key={cost.id} tripId={trip.id} cost={cost} />
-          ))}
-        </div>
-      )}
-      <div className="rounded-3xl bg-white px-4 py-1 shadow-card">
-        <UpiRow upiId={upiId} />
-      </div>
-      <Sure>Money goes straight to you. Tripmate never holds it.</Sure>
+      <Columns
+        top={costs.length > 0 && <PaidCard label="Paid so far" paid={paid} total={total} />}
+        bottom={
+          <>
+            <div className="rounded-3xl bg-white px-4 py-1 shadow-card">
+              <UpiRow upiId={upiId} />
+            </div>
+            <Sure>Money goes straight to you. Tripmate never holds it.</Sure>
+          </>
+        }
+      >
+        {costs.length === 0 && (
+          <>
+            <p className="text-[15px] text-muted">Add what everyone shares, such as the hotel. Friends pay you directly, and you see who still owes.</p>
+            <Button look="outline" icon={icons.plus} onClick={onAdd}>
+              Add a shared cost
+            </Button>
+          </>
+        )}
+        {said.map(({ cost, share }) => (
+          <Strip
+            key={cost.id + share.memberId}
+            icon={icons.bell}
+            href={`/trips/${trip.id}/money/${cost.id}?confirm=${share.memberId}`}
+            title={`${share.name} says they paid ${rupees(cost.amount)}`}
+            note="Check your bank, then confirm"
+          />
+        ))}
+        {costs.length > 0 && (
+          <div className="flex flex-col gap-3">
+            {costs.map((cost) => (
+              <CostCard key={cost.id} tripId={trip.id} cost={cost} />
+            ))}
+          </div>
+        )}
+      </Columns>
     </>
   );
 }

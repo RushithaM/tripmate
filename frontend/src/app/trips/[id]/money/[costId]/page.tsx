@@ -8,7 +8,27 @@ import { CostForm } from "@/components/cost-form";
 import { PaidCard } from "@/components/paid-card";
 import { Screenshot } from "@/components/screenshot";
 import { TripPage } from "@/components/trip-page";
-import { Back, Button, buttonStyles, ErrorNote, Headline, Icon, icons, Initial, Label, linkStyles, listStyles, Loading, Pill, screenStyles, Sure, Sureness } from "@/components/ui";
+import {
+  Back,
+  Button,
+  buttonStyles,
+  Columns,
+  ErrorNote,
+  Headline,
+  Icon,
+  icons,
+  Initial,
+  Label,
+  linkStyles,
+  listStyles,
+  Loading,
+  pageStyles,
+  Pill,
+  screenStyles,
+  Split,
+  Sure,
+  Sureness,
+} from "@/components/ui";
 import { useMoney, useMoneyActions } from "@/lib/api";
 import { dueText, momentDay, rupees } from "@/lib/dates";
 import { useView } from "@/lib/view";
@@ -70,7 +90,7 @@ function OneCost({ trip, cost }: { trip: Trip; cost: Cost }) {
   }
 
   return (
-    <div className={`${screenStyles} pb-8`}>
+    <div className={`${pageStyles} pb-8`}>
       <Back to={money} label="Back to Money" />
       <Headline
         icon={cost.dueDate ? icons.clock : icons.rupee}
@@ -79,8 +99,44 @@ function OneCost({ trip, cost }: { trip: Trip; cost: Cost }) {
       >
         {cost.name}
       </Headline>
-      <PaidCard paid={cost.amount * (paid + 1)} total={cost.amount * people} />
-
+      <Columns
+        top={<PaidCard paid={cost.amount * (paid + 1)} total={cost.amount * people} />}
+        bottom={
+          <>
+            {unpaid.length > 1 && (
+              <Link href={remind()} className={buttonStyles.main}>
+                <Icon path={icons.bell} size={19} />
+                Remind everyone unpaid
+              </Link>
+            )}
+            {deleting ? (
+              <Sureness
+                question={`Delete ${cost.name}? ${cost.shares.length > unpaid.length ? "The record of who paid goes too. " : ""}This can’t be undone.`}
+                error={removeCost.error}
+                yes="Delete"
+                busy={removeCost.isPending}
+                onYes={() => removeCost.mutate(cost.id, { onSuccess: () => router.replace(money) })}
+                onNo={() => setDeleting(false)}
+              />
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5">
+                <Button
+                  look="text"
+                  onClick={() => {
+                    saveCost.reset();
+                    view.open("edit");
+                  }}
+                >
+                  Edit cost
+                </Button>
+                <Button look="dangerText" onClick={() => setDeleting(true)}>
+                  Delete cost
+                </Button>
+              </div>
+            )}
+          </>
+        }
+      >
       <ErrorNote error={setPaid.error} />
       <ul className={listStyles}>
         <li className="flex min-h-17 items-center gap-3 py-3">
@@ -113,37 +169,7 @@ function OneCost({ trip, cost }: { trip: Trip; cost: Cost }) {
         </p>
       )}
 
-      {unpaid.length > 1 && (
-        <Link href={remind()} className={buttonStyles.main}>
-          <Icon path={icons.bell} size={19} />
-          Remind everyone unpaid
-        </Link>
-      )}
-      {deleting ? (
-        <Sureness
-          question={`Delete ${cost.name}? ${cost.shares.length > unpaid.length ? "The record of who paid goes too. " : ""}This can’t be undone.`}
-          error={removeCost.error}
-          yes="Delete"
-          busy={removeCost.isPending}
-          onYes={() => removeCost.mutate(cost.id, { onSuccess: () => router.replace(money) })}
-          onNo={() => setDeleting(false)}
-        />
-      ) : (
-        <div className="grid grid-cols-2 gap-2.5">
-          <Button
-            look="text"
-            onClick={() => {
-              saveCost.reset();
-              view.open("edit");
-            }}
-          >
-            Edit cost
-          </Button>
-          <Button look="dangerText" onClick={() => setDeleting(true)}>
-            Delete cost
-          </Button>
-        </div>
-      )}
+      </Columns>
     </div>
   );
 }
@@ -216,8 +242,9 @@ function Row({ tripId, costId, share, busy, remindLink, onCheck, onPaid }: { tri
 function Confirm({ tripId, cost, share, busy, error, onBack, onAnswer }: { tripId: string; cost: Cost; share: Share; busy: boolean; error: Error | null; onBack: () => void; onAnswer: (paid: boolean) => void }) {
   const small = "text-xs font-bold tracking-wider uppercase";
   return (
-    <div className="flex min-h-dvh flex-col bg-night">
-      <div className={`${screenStyles} min-h-0! pb-7.5 text-white`}>
+    <Split
+      dark={
+        <>
         <Back look="dark" to={onBack} />
         <Headline dark icon={icons.rupee} label={cost.name} note="Open your bank app and look for it first.">
           Did {share.name}’s {rupees(cost.amount)} <em>arrive</em>?
@@ -250,21 +277,21 @@ function Confirm({ tripId, cost, share, busy, error, onBack, onAnswer }: { tripI
             <Icon path={icons.arrow} size={20} />
           </span>
         </div>
+        </>
+      }
+    >
+      <Label icon={icons.check}>After you confirm</Label>
+      <Sure>{share.name}’s share shows as paid.</Sure>
+      <Sure>Not received? It goes back to not paid, and you can remind {share.name}.</Sure>
+      <div className="mt-auto flex flex-col gap-4.5">
+        <ErrorNote error={error} />
+        <Button icon={icons.check} disabled={busy} onClick={() => onAnswer(true)}>
+          Yes, received
+        </Button>
+        <Button look="outline" disabled={busy} onClick={() => onAnswer(false)}>
+          Not received
+        </Button>
       </div>
-      <div className="flex flex-1 flex-col gap-4.5 rounded-t-[36px] bg-ground px-5 pt-7 pb-8">
-        <Label icon={icons.check}>After you confirm</Label>
-        <Sure>{share.name}’s share shows as paid.</Sure>
-        <Sure>Not received? It goes back to not paid, and you can remind {share.name}.</Sure>
-        <div className="mt-auto flex flex-col gap-4.5">
-          <ErrorNote error={error} />
-          <Button icon={icons.check} disabled={busy} onClick={() => onAnswer(true)}>
-            Yes, received
-          </Button>
-          <Button look="outline" disabled={busy} onClick={() => onAnswer(false)}>
-            Not received
-          </Button>
-        </div>
-      </div>
-    </div>
+    </Split>
   );
 }

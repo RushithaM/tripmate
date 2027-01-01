@@ -8,7 +8,7 @@ import { artOfCover, artOfPlace, EditPhoto, mapOfDay, mapOfPlace, photoOfPlace, 
 import { StopForm } from "@/components/stop-form";
 import { Timeline } from "@/components/timeline";
 import { TripPage } from "@/components/trip-page";
-import { Back, Button, buttonStyles, ErrorNote, Fact, Headline, Heading, Icon, icons, roundStyles, screenStyles, Strip, Sureness } from "@/components/ui";
+import { Back, Button, buttonStyles, Columns, ErrorNote, Fact, Headline, Heading, Icon, icons, pageStyles, roundStyles, screenStyles, Strip, Sureness } from "@/components/ui";
 import { useFindPhotos, useStops, useTasks } from "@/lib/api";
 import { capital, countdown, currentDay, dayNumber, dueText, fullWeekday, longDay, shortTripDates, weekday } from "@/lib/dates";
 import { useView } from "@/lib/view";
@@ -78,15 +78,32 @@ function Plan({ trip }: { trip: TripDetail }) {
   const count = trip.stops.length;
   const stops = trip.stops.filter((s) => s.day === day);
   return (
-    <div className={`${screenStyles} pb-32`}>
-      <div className="flex justify-between">
+    <div className={`${pageStyles} pb-32`}>
+      <div className="flex justify-between lg:hidden">
         <Back to="/" label="Back to my trips" />
         <Link href={`/trips/${trip.id}/edit`} aria-label="Edit trip" className={roundStyles.light}>
           <Icon path={icons.pencil} size={20} />
         </Link>
       </div>
       <div className="flex flex-col gap-2.5">
-        <Headline big icon={trip.startDate ? icons.clock : icons.bulb} label={trip.startDate ? countdown(trip) || "This trip is over" : "Still an idea"}>
+        <Headline
+          big
+          icon={trip.startDate ? icons.clock : icons.bulb}
+          label={trip.startDate ? countdown(trip) || "This trip is over" : "Still an idea"}
+          action={
+            <>
+              <Link href={`/trips/${trip.id}/edit`} className={buttonStyles.outline}>
+                <Icon path={icons.pencil} size={19} />
+                Edit trip
+              </Link>
+              {stops.length > 0 && (
+                <Button icon={icons.plus} onClick={() => show("add")}>
+                  Add a place
+                </Button>
+              )}
+            </>
+          }
+        >
           {dates.length === 0 ? "One day in " : dates.length === 1 ? "A day in " : `${dates.length} days in `}
           <em>{trip.place}</em>
         </Headline>
@@ -95,17 +112,22 @@ function Plan({ trip }: { trip: TripDetail }) {
           {count > 0 && <Fact icon={icons.pin}>{count === 1 ? "1 place" : `${count} places`}</Fact>}
         </div>
       </div>
-      <div className="relative">
-        <Picture photo={trip.photo} art={artOfCover(trip.cover)} first className="leaf h-59 w-full" />
-        <Link href={`/trips/${trip.id}/people`} className="absolute bottom-0 left-0 flex h-11.5 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold shadow-card hover:bg-soft">
-          <span className="text-label">
-            <Icon path={icons.people} size={19} />
-          </span>
-          {trip.going === 1 ? "Invite friends" : `${trip.going} going`}
-          {trip.asking > 0 && <span className="text-label">, {trip.asking} asking</span>}
-          <Icon path={icons.next} size={15} weight={2} />
-        </Link>
-      </div>
+      <Columns
+        top={
+          <div className="relative">
+            <Picture photo={trip.photo} art={artOfCover(trip.cover)} first className="leaf h-59 w-full" />
+            <Link href={`/trips/${trip.id}/people`} className="absolute bottom-0 left-0 flex h-11.5 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold shadow-card hover:bg-soft">
+              <span className="text-label">
+                <Icon path={icons.people} size={19} />
+              </span>
+              {trip.going === 1 ? "Invite friends" : `${trip.going} going`}
+              {trip.asking > 0 && <span className="text-label">, {trip.asking} asking</span>}
+              <Icon path={icons.next} size={15} weight={2} />
+            </Link>
+          </div>
+        }
+        bottom={<NextTask tripId={trip.id} />}
+      >
 
       {dates.length === 0 ? (
         <section className="flex flex-col gap-4">
@@ -155,7 +177,7 @@ function Plan({ trip }: { trip: TripDetail }) {
           </section>
         </>
       )}
-      <NextTask tripId={trip.id} />
+      </Columns>
       <TripBar trip={trip} current="plan" plus={dates.length > 0 ? { label: "Add a place", onClick: () => show("add") } : { label: "Add dates", href: `/trips/${trip.id}/edit` }} />
     </div>
   );
@@ -169,7 +191,7 @@ function Days({ dates, day, onPick }: { dates: string[]; day: number; onPick: (d
     if (button) row.current!.scrollLeft = button.offsetLeft - row.current!.clientWidth / 2 + button.clientWidth / 2;
   }, [day]);
   return (
-    <div ref={row} role="group" aria-label="Days" className="relative -mx-5 flex gap-2.5 overflow-x-auto px-5 py-0.5 [scrollbar-width:none]">
+    <div ref={row} role="group" aria-label="Days" className="relative -mx-5 flex gap-2.5 overflow-x-auto px-5 py-0.5 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0">
       {dates.map((date, i) => (
         <button
           key={date}
@@ -177,7 +199,7 @@ function Days({ dates, day, onPick }: { dates: string[]; day: number; onPick: (d
           aria-pressed={i + 1 === day}
           aria-label={longDay(date)}
           onClick={() => onPick(i + 1)}
-          className={`flex h-15.5 min-w-17 flex-1 cursor-pointer flex-col items-center justify-center rounded-[22px] border ${i + 1 === day ? "border-night bg-night text-white" : "border-line bg-white hover:bg-soft"}`}
+          className={`flex h-15.5 min-w-17 flex-1 cursor-pointer lg:flex-none flex-col items-center justify-center rounded-[22px] border ${i + 1 === day ? "border-night bg-night text-white" : "border-line bg-white hover:bg-soft"}`}
         >
           <span className={`text-xs ${i + 1 === day ? "text-glow" : "text-muted"}`}>{weekday(date)}</span>
           <span className="text-lg leading-[1.2] font-semibold">{dayNumber(date)}</span>
@@ -217,7 +239,7 @@ function EditPlace({
   return (
     <div className={`${screenStyles} pb-8`}>
       <Back to={onBack} label="Back to the plan" />
-      <EditPhoto tripId={trip.id} stopId={stop.id} name={stop.name} photo={stop.photo} shown={shown} art={artOfPlace(stop.name)} className="h-55" />
+      <EditPhoto tripId={trip.id} stopId={stop.id} name={stop.name} photo={stop.photo} shown={shown} art={artOfPlace(stop.name)} className="h-55 lg:h-72" />
       <Headline icon={icons.calendar} label={date && `Day ${stop.day}, ${longDay(date)}`}>
         {stop.name}
       </Headline>

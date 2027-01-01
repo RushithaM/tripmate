@@ -6,7 +6,29 @@ import { TripBar, TripTop } from "@/components/bottom-bar";
 import { DocumentList, DocumentView, kinds, type Source, useSavedDocuments } from "@/components/documents";
 import { FilePicker } from "@/components/file-picker";
 import { TripPage } from "@/components/trip-page";
-import { Back, Button, DetailRow, ErrorNote, Field, Filters, Headline, Heading, Icon, icons, inputStyles, listStyles, Loading, Pill, screenStyles, Select, Sure, Sureness, TickBox } from "@/components/ui";
+import {
+  Back,
+  Button,
+  Columns,
+  DetailRow,
+  ErrorNote,
+  Field,
+  Filters,
+  Headline,
+  Heading,
+  Icon,
+  icons,
+  inputStyles,
+  listStyles,
+  Loading,
+  Pill,
+  pageStyles,
+  screenStyles,
+  Select,
+  Sure,
+  Sureness,
+  TickBox,
+} from "@/components/ui";
 import { documentUrl, useDocumentActions, useDocuments, usePeople } from "@/lib/api";
 import { useView } from "@/lib/view";
 
@@ -41,33 +63,57 @@ function DocumentsScreen({ trip }: { trip: Trip }) {
   const ready = documents.filter((d) => saved.includes(d.fileId)).length;
   const shown = documents.filter((d) => kind === "all" || d.kind === kind);
   return (
-    <div className={`${screenStyles} pb-32`}>
+    <div className={`${pageStyles} pb-32`}>
       <TripTop trip={trip} />
       {data ? (
         <>
           {documents.length === 0 ? (
-            <>
-              <Headline icon={icons.file} label="Documents" note="Keep tickets and hotel bookings here. They’re saved on this phone, so they open without internet.">
-                Your tickets, <em>ready offline</em>
-              </Headline>
+            <Headline icon={icons.file} label="Documents" note="Keep tickets and hotel bookings here. They’re saved on this device, so they open without internet.">
+              Your tickets, <em>ready offline</em>
+            </Headline>
+          ) : (
+            <Headline
+              icon={icons.file}
+              label="Documents"
+              note={
+                ready < documents.length
+                  ? `${ready} of ${documents.length} saved on this device so far.`
+                  : ready === 1
+                    ? "It’s saved on this device."
+                    : ready === 2
+                      ? "Both are saved on this device."
+                      : `All ${ready} are saved on this device.`
+              }
+              action={
+                <Button icon={icons.plus} onClick={add}>
+                  Add a document
+                </Button>
+              }
+            >
+              Your tickets, <em>{ready < documents.length ? "in one place" : "ready offline"}</em>
+            </Headline>
+          )}
+          <Columns bottom={<Ids ids={data.ids} actions={actions} />}>
+            {documents.length === 0 ? (
               <Button look="outline" icon={icons.plus} onClick={add}>
                 Add a document
               </Button>
-            </>
-          ) : (
-            <>
-              <Headline
-                icon={icons.file}
-                label="Documents"
-                note={ready < documents.length ? `${ready} of ${documents.length} saved on this phone so far.` : ready === 1 ? "It’s saved on this phone." : ready === 2 ? "Both are saved on this phone." : `All ${ready} are saved on this phone.`}
-              >
-                Your tickets, <em>{ready < documents.length ? "in one place" : "ready offline"}</em>
-              </Headline>
-              <Filters label="What kind" value={kind} onChange={setKind} options={[{ value: "all", label: "All" }, ...kinds.map((k) => ({ value: k.kind, label: k.heading, icon: k.kind === "other" ? undefined : k.icon }))]} />
-              {shown.length === 0 ? <p className="text-[15px] text-muted">Nothing of this kind yet.</p> : <DocumentList documents={shown} note={(d) => `${access(d)}${saved.includes(d.fileId) ? "" : ", not saved yet"}`} onOpen={(id) => view.open("doc", id)} />}
-            </>
-          )}
-          <Ids ids={data.ids} actions={actions} />
+            ) : (
+              <>
+                <Filters
+                  label="What kind"
+                  value={kind}
+                  onChange={setKind}
+                  options={[{ value: "all", label: "All" }, ...kinds.map((k) => ({ value: k.kind, label: k.heading, icon: k.kind === "other" ? undefined : k.icon }))]}
+                />
+                {shown.length === 0 ? (
+                  <p className="text-[15px] text-muted">Nothing of this kind yet.</p>
+                ) : (
+                  <DocumentList documents={shown} note={(d) => `${access(d)}${saved.includes(d.fileId) ? "" : ", not saved yet"}`} onOpen={(id) => view.open("doc", id)} />
+                )}
+              </>
+            )}
+          </Columns>
         </>
       ) : error ? (
         <ErrorNote error={error} onRetry={() => refetch()} />
@@ -221,7 +267,7 @@ function OneDocument({ document, source, friends, access, saved, actions, onClos
         <DetailRow icon={icons.people} name="Who can open it">
           {access}
         </DetailRow>
-        <DetailRow icon={icons.save} name="On this phone">
+        <DetailRow icon={icons.save} name="On this device">
           {saved ? "Saved, opens without internet" : "Not saved yet"}
         </DetailRow>
       </div>

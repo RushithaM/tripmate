@@ -27,7 +27,7 @@ export function Timeline<T extends Place>({ stops, tripPhoto, end, wrap }: { sto
             {wrap(
               stop,
               <>
-                <Picture photo={photoOfPlace(stop, tripPhoto)} art={artOfPlace(stop.name)} small className="h-20 w-18.5 rounded-[18px]" />
+                <Picture photo={photoOfPlace(stop, tripPhoto)} art={artOfPlace(stop.name)} small className="h-20 w-18.5 rounded-[18px] xl:w-32" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-base leading-tight font-semibold break-words">{stop.name}</span>
                   <span className="mt-1 flex items-center gap-1.5 text-[13px] text-muted">

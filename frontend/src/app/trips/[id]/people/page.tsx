@@ -4,7 +4,7 @@ import type { Member, Trip } from "@tripmate/shared";
 import { useState } from "react";
 import { TripTop } from "@/components/bottom-bar";
 import { TripPage } from "@/components/trip-page";
-import { Button, buttonStyles, CopyButton, ErrorNote, Headline, Heading, Icon, icons, Initial, linkStyles, listStyles, Loading, Pill, screenStyles, Sureness } from "@/components/ui";
+import { Button, buttonStyles, Columns, CopyButton, ErrorNote, Headline, Heading, Icon, icons, Initial, linkStyles, listStyles, Loading, pageStyles, Pill, Sureness } from "@/components/ui";
 import { useMoney, usePeople, usePeopleActions } from "@/lib/api";
 import { rupees, tripDates } from "@/lib/dates";
 
@@ -24,7 +24,7 @@ function PeopleScreen({ trip }: { trip: Trip }) {
   const listed = (people?.members.filter((m) => m.approved || m.reply === "no") ?? []).sort((a, b) => order[a.reply] - order[b.reply]);
 
   return (
-    <div className={`${screenStyles} pb-8`}>
+    <div className={`${pageStyles} pb-8`}>
       <TripTop trip={trip} on="people" />
       <Headline icon={icons.people} label="Who’s coming">
         {trip.going === 1 ? (
@@ -38,7 +38,7 @@ function PeopleScreen({ trip }: { trip: Trip }) {
         )}
       </Headline>
       {people ? (
-        <>
+        <Columns bottom={<ShareLink token={people.shareToken} text={`Join our trip to ${trip.place}${trip.startDate ? `, ${tripDates(trip)}` : ""}`} actions={actions} />}>
           <ErrorNote error={actions.approve.error ?? actions.remove.error} />
           {asking.map((m) => (
             <section key={m.id} className="flex flex-col gap-3.5 rounded-3xl bg-cream p-4">
@@ -72,8 +72,7 @@ function PeopleScreen({ trip }: { trip: Trip }) {
               <Person key={m.id} member={m} shares={money?.costs.flatMap((cost) => cost.shares.filter((s) => s.memberId === m.id).map((s) => ({ ...s, amount: cost.amount }))) ?? []} actions={actions} />
             ))}
           </ul>
-          <ShareLink token={people.shareToken} text={`Join our trip to ${trip.place}${trip.startDate ? `, ${tripDates(trip)}` : ""}`} actions={actions} />
-        </>
+        </Columns>
       ) : error ? (
         <ErrorNote error={error} onRetry={() => refetch()} />
       ) : (

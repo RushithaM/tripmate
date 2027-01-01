@@ -31,7 +31,7 @@ function BottomBar({ items, current, plus, replace = false }: { items: Item[]; c
     </Link>
   );
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 mx-auto w-full max-w-xl px-3.5 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 mx-auto w-full max-w-xl px-3.5 lg:hidden pb-[calc(env(safe-area-inset-bottom)+1rem)]">
       <div className="flex items-center rounded-full bg-white px-2 py-2 shadow-bar">
         {items.slice(0, half).map(link)}
         {"href" in plus ? (
@@ -74,10 +74,10 @@ export const TripBar = ({ trip, current, plus }: { trip: Trip; current: "plan" |
   />
 );
 
-/** The top of a trip's screens: back, which trip this is, and who is coming. */
+/** The top of a trip's screens on phones: back, which trip this is, and who is coming. */
 export function TripTop({ trip, on }: { trip: Trip; on?: "people" }) {
   return (
-    <div className="flex items-center gap-2.5">
+    <div className="flex items-center gap-2.5 lg:hidden">
       <Back to={on ? `/trips/${trip.id}` : "/"} label={on ? "Back to the plan" : "Back to my trips"} />
       <Link href={`/trips/${trip.id}`} replace aria-label={`Plan for ${trip.place}`} className="flex min-h-11.5 min-w-0 items-center gap-2.5 rounded-full bg-white py-1 pr-4.5 pl-1.5 shadow-card hover:bg-soft">
         <Picture photo={trip.photo} art={artOfCover(trip.cover)} small className="size-9 rounded-full" />

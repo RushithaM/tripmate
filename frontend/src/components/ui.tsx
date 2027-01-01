@@ -73,7 +73,38 @@ export const icons = {
 };
 
 /** The space around a screen. Screens with the bottom bar leave room for it. */
-export const screenStyles = "flex min-h-dvh flex-col gap-5.5 px-5 pt-[calc(env(safe-area-inset-top)+2rem)]";
+const space = "flex min-h-dvh flex-col gap-5.5 px-5 pt-[calc(env(safe-area-inset-top)+2rem)] lg:mx-auto lg:w-full lg:gap-7 lg:px-10 lg:pt-12 lg:pb-12";
+/** A form or a short message, which stays narrow on computers. */
+export const screenStyles = `${space} lg:max-w-2xl`;
+/** A page that spreads out on computers. */
+export const pageStyles = `${space} lg:max-w-6xl`;
+
+/**
+ * One column on phones: `top`, then the children, then `bottom`. On computers the children are on
+ * the left, with `top` and `bottom` in a narrower column beside them.
+ */
+export function Columns({ top, bottom, children }: { top?: ReactNode; bottom?: ReactNode; children: ReactNode }) {
+  const part = "flex min-w-0 flex-col gap-5.5 empty:hidden";
+  return (
+    <div className={`flex flex-col gap-5.5 lg:gap-x-7 xl:gap-x-10 ${bottom ? "lg:grid lg:grid-cols-[minmax(0,1fr)_18.5rem] xl:grid-cols-[minmax(0,1fr)_22.5rem] lg:grid-rows-[auto_1fr]" : "lg:flex-row"}`}>
+      {top && <div className={`${part} lg:order-last lg:col-start-2 lg:row-start-1 lg:w-74 lg:shrink-0 xl:w-90`}>{top}</div>}
+      <div className={`${part} lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:flex-1`}>{children}</div>
+      {bottom && <div className={`${part} lg:col-start-2 ${top ? "lg:row-start-2" : "lg:row-start-1"}`}>{bottom}</div>}
+    </div>
+  );
+}
+
+/** A dark half that asks for something and a light half to answer it: stacked on phones, side by side on computers. */
+export function Split({ dark, children }: { dark: ReactNode; children: ReactNode }) {
+  return (
+    <div className="lg:px-10 lg:py-12">
+      <div className="flex min-h-dvh flex-col bg-night lg:mx-auto lg:bg-white lg:min-h-140 lg:max-w-5xl lg:flex-row lg:overflow-hidden lg:rounded-[36px] lg:shadow-card">
+        <div className="flex flex-col gap-5.5 px-5 pt-[calc(env(safe-area-inset-top)+2rem)] pb-7.5 text-white lg:w-1/2 lg:bg-night lg:p-10">{dark}</div>
+        <div className="flex flex-1 flex-col gap-4.5 rounded-t-[36px] bg-ground px-5 pt-7 pb-8 lg:rounded-none lg:bg-white lg:p-10">{children}</div>
+      </div>
+    </div>
+  );
+}
 
 const round = "flex size-11.5 shrink-0 cursor-pointer items-center justify-center rounded-full";
 export const roundStyles = {
@@ -104,18 +135,45 @@ export function Label({ icon, dark = false, children }: { icon: string; dark?: b
   );
 }
 
-/** A screen's title. Put the one word that matters in <em>. */
-export function Headline({ label, icon, note, dark = false, big = false, children }: { label?: ReactNode; icon?: string; note?: ReactNode; dark?: boolean; big?: boolean; children: ReactNode }) {
-  return (
-    <header className="flex flex-col gap-2">
+/** A screen's title. Put the one word that matters in <em>. `action` shows only on computers, which have no bottom bar. */
+export function Headline({
+  label,
+  icon,
+  note,
+  dark = false,
+  big = false,
+  action,
+  children,
+}: {
+  label?: ReactNode;
+  icon?: string;
+  note?: ReactNode;
+  dark?: boolean;
+  big?: boolean;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const title = (
+    <header className="flex min-w-0 flex-col gap-2">
       {label && icon && (
         <Label icon={icon} dark={dark}>
           {label}
         </Label>
       )}
-      <h1 className={`leading-[1.18] font-medium tracking-[-0.02em] text-balance break-words ${big ? "text-[34px]" : "text-[32px]"} ${dark ? "[&_em]:text-glow" : "[&_em]:text-accent"}`}>{children}</h1>
+      <h1
+        className={`leading-[1.18] font-medium tracking-[-0.02em] text-balance break-words ${big ? "text-[34px] lg:text-[44px]" : "text-[32px] lg:text-[38px]"} ${dark ? "[&_em]:text-glow" : "[&_em]:text-accent"}`}
+      >
+        {children}
+      </h1>
       {note && <p className={`text-[15px] leading-[1.4] break-words ${dark ? "text-night-muted" : "text-muted"}`}>{note}</p>}
     </header>
+  );
+  if (!action) return title;
+  return (
+    <div className="lg:flex lg:items-end lg:justify-between lg:gap-8">
+      {title}
+      <div className="flex shrink-0 gap-2.5 max-lg:hidden">{action}</div>
+    </div>
   );
 }
 
@@ -169,7 +227,7 @@ export function Strip({ icon, title, note, ...target }: { icon: string; title: s
 
 export function Filters<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string; icon?: string }[]; value: T; onChange: (value: T) => void }) {
   return (
-    <div role="group" aria-label={label} className="-mx-5 flex gap-2 overflow-x-auto px-5 py-0.5 [scrollbar-width:none]">
+    <div role="group" aria-label={label} className="-mx-5 flex gap-2 overflow-x-auto px-5 py-0.5 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0">
       {options.map((option) => (
         <button
           key={option.value}

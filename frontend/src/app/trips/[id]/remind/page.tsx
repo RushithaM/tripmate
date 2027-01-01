@@ -4,7 +4,7 @@ import type { Trip } from "@tripmate/shared";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { TripPage } from "@/components/trip-page";
-import { Back, buttonStyles, ErrorNote, Headline, Icon, icons, Loading, screenStyles, Sure } from "@/components/ui";
+import { Back, buttonStyles, ErrorNote, Headline, Icon, icons, Loading, screenStyles, Split, Sure } from "@/components/ui";
 import { useMoney, usePeople, useReminders, useTasks } from "@/lib/api";
 import { capital, dueText, momentDay, rupees, shortDay, today } from "@/lib/dates";
 
@@ -77,14 +77,16 @@ function Remind({ tripId, about, hasLink }: { tripId: string; about: About; hasL
   const last = earlier.map((r) => r.at).sort().at(-1);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-night">
-      <div className={`${screenStyles} min-h-0! pb-7.5 text-white`}>
-        <Back look="dark" to={about.back} />
-        <Headline dark icon={icons.bell} label="Reminder" note={about.note}>
-          Nudge <em>{who.length === 1 ? who[0]!.name : `${who.length} friends`}</em> about {about.subject}
-        </Headline>
-      </div>
-      <div className="flex flex-1 flex-col gap-4.5 rounded-t-[36px] bg-ground px-5 pt-7 pb-8">
+    <Split
+      dark={
+        <>
+          <Back look="dark" to={about.back} />
+          <Headline dark icon={icons.bell} label="Reminder" note={about.note}>
+            Nudge <em>{who.length === 1 ? who[0]!.name : `${who.length} friends`}</em> about {about.subject}
+          </Headline>
+        </>
+      }
+    >
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-semibold">Message</span>
           <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={8} maxLength={1000} className="w-full resize-none rounded-3xl border border-edge bg-white p-4 text-base leading-normal" />
@@ -112,7 +114,6 @@ function Remind({ tripId, about, hasLink }: { tripId: string; about: About; hasL
           <Icon path={icons.chat} size={19} />
           Open WhatsApp
         </a>
-      </div>
-    </div>
+    </Split>
   );
 }

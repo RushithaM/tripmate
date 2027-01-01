@@ -23,7 +23,7 @@ function EditTrip({ trip }: { trip: Trip }) {
   return (
     <div className={`${screenStyles} pb-8`}>
       <Back to={plan} label="Back to the trip" />
-      <EditPhoto tripId={trip.id} stopId={null} name={trip.place} photo={trip.photo} shown={trip.photo} art={artOfCover(trip.cover)} className="h-47.5" />
+      <EditPhoto tripId={trip.id} stopId={null} name={trip.place} photo={trip.photo} shown={trip.photo} art={artOfCover(trip.cover)} className="h-47.5 lg:h-72" />
       <Headline>
         Change your <em>{trip.place}</em> trip
       </Headline>
