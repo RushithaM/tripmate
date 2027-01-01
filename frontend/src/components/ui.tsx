@@ -206,7 +206,7 @@ export const Sure = ({ children }: { children: ReactNode }) => (
 );
 
 /** Something that needs the person. */
-export function Strip({ icon, title, note, ...target }: { icon: string; title: string; note?: ReactNode } & ({ href: string } | { onClick: () => void })) {
+export function Strip({ icon, title, note, ...target }: { icon: string; title: string; note?: ReactNode } & ({ href: string; onClick?: () => void } | { onClick: () => void })) {
   const styles = "flex min-h-13 w-full cursor-pointer items-center gap-3.5 rounded-2xl bg-soft px-4 py-2.5 text-left hover:bg-mint lg:bg-mint lg:hover:bg-mint-dark";
   const content = (
     <>
@@ -219,7 +219,7 @@ export function Strip({ icon, title, note, ...target }: { icon: string; title: s
     </>
   );
   return "href" in target ? (
-    <Link href={target.href} className={styles}>
+    <Link href={target.href} onClick={target.onClick} className={styles}>
       {content}
     </Link>
   ) : (

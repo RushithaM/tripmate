@@ -3,7 +3,7 @@
 import type { Trip } from "@tripmate/shared";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useMe, useTrip, useTrips } from "@/lib/api";
 import { pillDates, today } from "@/lib/dates";
 import { useSession } from "@/lib/session";
@@ -167,9 +167,9 @@ function Alerts() {
       <div id={id} popover="auto" className={menuStyles}>
         <p className="px-1 pb-2 font-bold">Waiting for you</p>
         {waiting.length === 0 && <p className="px-1 pb-1 text-[15px] text-muted">Nothing right now. Payments to confirm and friends who want to join show here.</p>}
-        <div className="flex flex-col gap-2" onClick={() => hide(id)}>
+        <div className="flex flex-col gap-2">
           {waiting.map(({ place, ...item }) => (
-            <Strip key={item.href} {...item} note={place} />
+            <Strip key={item.href} {...item} note={place} onClick={() => hide(id)} />
           ))}
         </div>
       </div>
@@ -210,6 +210,13 @@ function Search({ trips }: { trips: Trip[] }) {
   const [text, setText] = useState("");
   const wanted = text.trim().toLowerCase();
   const found = trips.filter((t) => `${t.place} ${t.name ?? ""}`.toLowerCase().includes(wanted));
+  // A click outside closes it. Escape already does.
+  useEffect(() => {
+    const box = dialog.current;
+    const onClick = (e: MouseEvent) => e.target === box && box?.close();
+    box?.addEventListener("click", onClick);
+    return () => box?.removeEventListener("click", onClick);
+  }, []);
   const open = (trip: Trip) => {
     dialog.current?.close();
     router.push(`/trips/${trip.id}`);
@@ -223,7 +230,6 @@ function Search({ trips }: { trips: Trip[] }) {
         ref={dialog}
         aria-label="Search your trips"
         onClose={() => setText("")}
-        onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
         className="mx-auto mt-24 w-full max-w-lg rounded-2xl bg-white text-ink shadow-lift"
       >
         <form

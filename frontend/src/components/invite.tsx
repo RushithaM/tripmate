@@ -144,7 +144,7 @@ function Going({ trip, me, hook, saved, open }: { trip: Invite; me: NonNullable<
   const [changing, setChanging] = useState(false);
   const days = daysAway(trip);
   const settled = trip.costs.filter((c) => c.status !== "unpaid");
-  const { pay, finishTask, setId, answer } = hook;
+  const { finishTask, setId, answer } = hook;
   return (
     <div className="lg:mx-auto lg:max-w-[1160px] lg:px-8 lg:pt-8 lg:pb-12">
       <section className="relative isolate flex h-80 flex-col px-5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-12 text-white lg:h-64 lg:overflow-hidden lg:rounded-3xl lg:p-9">

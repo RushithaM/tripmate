@@ -203,8 +203,7 @@ function ExampleTrip() {
           <div className="flex items-center gap-6">
             <Picture photo={goaBeach} art="/art/goa.svg" focus="80% 50%" className="h-23 w-36 rounded-2xl" />
             <p className="flex-1 text-lg">
-              <span className="block text-3xl font-bold tracking-[-0.02em]">Goa</span>
-              22–26 Jan
+              <span className="block text-3xl font-bold tracking-[-0.02em]">Goa</span> 22–26 Jan
             </p>
             <Faces names={group} size="size-12 text-lg" />
           </div>
