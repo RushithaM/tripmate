@@ -63,6 +63,7 @@ export function Picture({
   art,
   small = false,
   first = false,
+  focus,
   className = "",
 }: {
   photo: Photo | null;
@@ -70,6 +71,8 @@ export function Picture({
   small?: boolean;
   /** The main picture on the screen, loaded before anything else. The rest wait until they are near. */
   first?: boolean;
+  /** The part to keep when the frame crops the photo, as a CSS position. */
+  focus?: string;
   className?: string;
 }) {
   const [broken, setBroken] = useState<string | null>(null);
@@ -88,6 +91,7 @@ export function Picture({
         loading={first ? "eager" : "lazy"}
         fetchPriority={first ? "high" : "auto"}
         decoding="async"
+        style={{ objectPosition: focus }}
         onLoad={() => setReady(src)}
         onError={() => src !== art && setBroken(photo!.url)}
         className={`size-full object-cover transition-opacity duration-300 ${ready === src ? "opacity-100" : "opacity-0"}`}
