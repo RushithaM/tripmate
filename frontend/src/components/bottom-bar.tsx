@@ -79,7 +79,7 @@ export function TripTop({ trip, on }: { trip: Trip; on?: "people" }) {
   return (
     <div className="flex items-center gap-2.5">
       <Back to={on ? `/trips/${trip.id}` : "/"} label={on ? "Back to the plan" : "Back to my trips"} />
-      <Link href={`/trips/${trip.id}`} replace className="flex min-h-11.5 min-w-0 items-center gap-2.5 rounded-full bg-white py-1 pr-4.5 pl-1.5 shadow-card hover:bg-soft">
+      <Link href={`/trips/${trip.id}`} replace aria-label={`Plan for ${trip.place}`} className="flex min-h-11.5 min-w-0 items-center gap-2.5 rounded-full bg-white py-1 pr-4.5 pl-1.5 shadow-card hover:bg-soft">
         <Picture photo={trip.photo} art={artOfCover(trip.cover)} small className="size-9 rounded-full" />
         <span className="truncate text-sm font-semibold">{[trip.place, pillDates(trip)].filter(Boolean).join(", ")}</span>
       </Link>

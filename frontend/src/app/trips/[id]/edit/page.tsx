@@ -3,7 +3,7 @@
 import type { Trip } from "@tripmate/shared";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { artOfCover, EditPhoto, PhotoCredits } from "@/components/picture";
+import { artOfCover, EditPhoto } from "@/components/picture";
 import { TripForm } from "@/components/trip-form";
 import { TripPage } from "@/components/trip-page";
 import { Back, Button, Headline, screenStyles, Sureness } from "@/components/ui";
@@ -42,7 +42,6 @@ function EditTrip({ trip }: { trip: Trip }) {
           Delete trip
         </Button>
       )}
-      <PhotoCredits items={[{ name: trip.place, photo: trip.photo }]} />
     </div>
   );
 }

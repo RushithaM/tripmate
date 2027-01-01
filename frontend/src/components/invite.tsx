@@ -7,7 +7,7 @@ import { capital, daysAway, dueText, fullWeekday, longDay, rupees, shortTripDate
 import { useView } from "@/lib/view";
 import { DocumentList, DocumentView, type Source, useSavedDocuments } from "./documents";
 import { FilePicker } from "./file-picker";
-import { artOfCover, mapOfPlace, PhotoCredits, photoOfPlace, Picture } from "./picture";
+import { artOfCover, mapOfPlace, photoOfPlace, Picture } from "./picture";
 import { Timeline } from "./timeline";
 import { Back, Button, buttonStyles, CopyButton, ErrorNote, Fact, Field, Headline, Heading, Icon, icons, inputStyles, Label, linkStyles, listStyles, Loading, Pill, screenStyles, Strip, Sure, TickBox } from "./ui";
 
@@ -83,7 +83,6 @@ function Invited({ trip, facts, answer }: { trip: Invite; facts: ReactNode; answ
           </dl>
         </section>
       )}
-      <PhotoCredits items={[{ name: trip.place, photo: trip.photo }]} />
     </div>
   );
 }
@@ -207,7 +206,6 @@ function Going({ trip, me, facts, hook, saved, open }: { trip: Invite; me: NonNu
           Change my answer
         </Button>
       )}
-      <PhotoCredits items={[{ name: trip.place, photo: trip.photo }, ...trip.stops.map((s) => ({ name: s.name, photo: photoOfPlace(s, trip.photo) }))]} />
     </div>
   );
 }

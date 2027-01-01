@@ -4,7 +4,7 @@ import { dateOfDay, dayCount, type Stop, type TripDetail } from "@tripmate/share
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TripBar } from "@/components/bottom-bar";
-import { artOfCover, artOfPlace, EditPhoto, mapOfDay, mapOfPlace, PhotoCredits, photoOfPlace, Picture } from "@/components/picture";
+import { artOfCover, artOfPlace, EditPhoto, mapOfDay, mapOfPlace, photoOfPlace, Picture } from "@/components/picture";
 import { StopForm } from "@/components/stop-form";
 import { Timeline } from "@/components/timeline";
 import { TripPage } from "@/components/trip-page";
@@ -156,7 +156,6 @@ function Plan({ trip }: { trip: TripDetail }) {
         </>
       )}
       <NextTask tripId={trip.id} />
-      <PhotoCredits items={[{ name: trip.place, photo: trip.photo }, ...trip.stops.map((s) => ({ name: s.name, photo: photoOfPlace(s, trip.photo) }))]} />
       <TripBar trip={trip} current="plan" plus={dates.length > 0 ? { label: "Add a place", onClick: () => show("add") } : { label: "Add dates", href: `/trips/${trip.id}/edit` }} />
     </div>
   );
@@ -246,7 +245,6 @@ function EditPlace({
           Remove from plan
         </Button>
       )}
-      <PhotoCredits items={[{ name: stop.name, photo: shown }]} />
     </div>
   );
 }

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { HomeBar } from "@/components/bottom-bar";
 import { Guard } from "@/components/guard";
-import { artOfCover, PhotoCredits, Picture } from "@/components/picture";
+import { artOfCover, Picture } from "@/components/picture";
 import { ErrorNote, Filters, Headline, Icon, icons, initialOf, Loading, screenStyles, Strip } from "@/components/ui";
 import { useFindPhotos, useMe, useTrips } from "@/lib/api";
 import { daysAway, pillDates, today, tripDates } from "@/lib/dates";
@@ -84,7 +84,6 @@ function MyTrips() {
               </div>
             )}
           </div>
-          <PhotoCredits items={all.map((t) => ({ name: t.place, photo: t.photo }))} />
         </>
       )}
       <HomeBar current="trips" />

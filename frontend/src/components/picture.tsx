@@ -54,6 +54,9 @@ export const artOfPlace = (name: string) => `/art/${kindOf(name)}.svg`;
 export const photoOfPlace = (stop: { name: string; photo: Photo | null }, tripPhoto: Photo | null): Photo | null =>
   stop.photo ?? generalPhotos[kindOf(stop.name)] ?? tripPhoto;
 
+/** The licences ask for credit. It lives in the alt text, to keep the screens clean. */
+const creditOf = (photo: Photo) => `Photo by ${photo.author}, ${photo.license}, Wikimedia Commons`;
+
 /** A place's photo, or its drawing when there is no photo or it won't load. */
 export function Picture({
   photo,
@@ -81,7 +84,7 @@ export function Picture({
           if (img?.complete && img.naturalWidth > 0) setReady(src);
         }}
         src={src}
-        alt=""
+        alt={src === art ? "" : creditOf(photo!)}
         loading={first ? "eager" : "lazy"}
         fetchPriority={first ? "high" : "auto"}
         decoding="async"
@@ -90,43 +93,6 @@ export function Picture({
         className={`size-full object-cover transition-opacity duration-300 ${ready === src ? "opacity-100" : "opacity-0"}`}
       />
     </span>
-  );
-}
-
-export function Credit({ photo }: { photo: Photo }) {
-  const link = "font-semibold text-label underline hover:text-ink";
-  return (
-    <>
-      <a href={photo.page} target="_blank" rel="noreferrer" className={link}>
-        Photo
-      </a>{" "}
-      by {photo.author},{" "}
-      {photo.licenseUrl ? (
-        <a href={photo.licenseUrl} target="_blank" rel="noreferrer" className={link}>
-          {photo.license}
-        </a>
-      ) : (
-        photo.license
-      )}
-    </>
-  );
-}
-
-/** The licences ask for credit wherever the photos are shown. */
-export function PhotoCredits({ items }: { items: { name: string; photo: Photo | null }[] }) {
-  const shown = items.filter((item, i) => item.photo && items.findIndex((other) => other.photo?.page === item.photo!.page) === i);
-  if (shown.length === 0) return null;
-  return (
-    <details className="text-[13px] text-muted">
-      <summary className="flex min-h-11 w-fit cursor-pointer items-center underline">Photo credits</summary>
-      <ul className="flex flex-col gap-2 pb-2">
-        {shown.map(({ name, photo }) => (
-          <li key={photo!.page} className="break-words">
-            {name}: <Credit photo={photo!} />
-          </li>
-        ))}
-      </ul>
-    </details>
   );
 }
 

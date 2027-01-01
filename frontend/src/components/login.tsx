@@ -3,7 +3,7 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { brokenLink, MIN_PASSWORD, usesPassword, useSession } from "@/lib/session";
 import { welcomePhoto } from "@/lib/general-photos";
-import { PhotoCredits, Picture } from "./picture";
+import { Picture } from "./picture";
 import { Button, ErrorNote, Field, inputStyles } from "./ui";
 
 type View = "login" | "signup" | "forgot" | "dev";
@@ -161,9 +161,6 @@ function Screen({ title, intro, onSubmit, children }: { title: ReactNode; intro:
       <div className="flex flex-1 flex-col gap-4 px-6 pt-7 pb-6">
         {intro && <p className="text-[15px] text-muted">{intro}</p>}
         {children}
-        <div className="mt-auto">
-          <PhotoCredits items={[{ name: "Sunset", photo: welcomePhoto }]} />
-        </div>
       </div>
     </form>
   );
