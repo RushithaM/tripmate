@@ -1,45 +1,44 @@
 "use client";
 
-import type { Photo } from "@tripmate/shared";
+import type { Category } from "@tripmate/shared";
 import type { ReactNode } from "react";
 import { clock } from "@/lib/dates";
-import { artOfPlace, kindOfPlace, photoOfPlace, Picture } from "./picture";
-import { Icon, icons } from "./ui";
+import { iconOfPlace, wordOfPlace } from "./picture";
+import { Icon, icons, RowIcon } from "./ui";
 
-type Place = { id: string; name: string; time: string | null; photo: Photo | null; visited?: boolean };
+type Place = { id: string; name: string; time: string | null; category?: Category | null; notes?: string | null; visited?: boolean };
 
-/** One day's places, with their times down the side. `wrap` makes each place a link or a button. */
-export function Timeline<T extends Place>({ stops, tripPhoto, end, wrap }: { stops: T[]; tripPhoto: Photo | null; end: string; wrap: (stop: T, content: ReactNode, className: string) => ReactNode }) {
+/** One day's places on a line: separate cards on phones, rows of one card on computers. `wrap` makes each place a link or a button. */
+export function Timeline<T extends Place>({ stops, end, wrap }: { stops: T[]; end: string; wrap: (stop: T, content: ReactNode, className: string) => ReactNode }) {
   return (
-    <ol className="flex flex-col">
+    <ol className="flex flex-col gap-2.5 lg:gap-0 lg:rounded-2xl lg:border lg:border-line lg:bg-white lg:px-5 lg:py-1 lg:shadow-card">
       {stops.map((stop) => {
-        const kind = kindOfPlace(stop.name);
-        const [time, half] = stop.time ? clock(stop.time) : ["Any", "time"];
+        const time = stop.time ? clock(stop.time).join(" ") : "Any time";
         return (
-          <li key={stop.id} className="group flex min-h-24 gap-3">
-            <p className="w-12.5 shrink-0 pt-3 text-right text-sm leading-[1.3] font-semibold">
-              {time} <span className="block text-xs font-medium text-muted">{half}</span>
-            </p>
-            <span aria-hidden="true" className="relative w-3.5 shrink-0">
-              <span className="absolute inset-y-0 left-1.5 w-0.5 bg-trail group-first:top-5.5 group-last:bottom-auto group-last:h-5.5 group-only:hidden" />
-              <span className={`absolute top-4 left-0 size-3.5 rounded-full border-[3px] border-ground outline-[1.5px] outline-gold ${stop.visited ? "bg-night" : "bg-gold"}`} />
+          <li key={stop.id} className="group flex gap-4">
+            <span aria-hidden="true" className="relative flex w-3.5 shrink-0 items-center justify-center">
+              <span className="absolute -inset-y-2.5 w-0.5 bg-mint-dark group-first:top-1/2 group-last:bottom-1/2 group-only:hidden lg:inset-y-0" />
+              <span className={`relative size-3.5 rounded-full border-2 border-teal ${stop.visited ? "bg-teal" : "bg-ground"} lg:size-2.5 lg:bg-teal`} />
             </span>
             {wrap(
               stop,
               <>
-                <Picture photo={photoOfPlace(stop, tripPhoto)} art={artOfPlace(stop.name)} small className="h-20 w-18.5 rounded-[18px] xl:w-32" />
+                <span className="w-20 shrink-0 text-[15px] font-medium max-lg:hidden">{time}</span>
+                <RowIcon path={iconOfPlace(stop)} />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-base leading-tight font-semibold break-words">{stop.name}</span>
-                  <span className="mt-1 flex items-center gap-1.5 text-[13px] text-muted">
-                    <Icon path={stop.visited ? icons.check : kind.icon} size={15} />
-                    {stop.visited ? "Visited" : kind.word}
+                  <span className="block text-[15px] leading-tight font-bold lg:hidden">{time}</span>
+                  <span className="block text-base leading-snug break-words lg:font-bold">{stop.name}</span>
+                  <span className="line-clamp-1 text-sm text-muted max-lg:hidden">{stop.notes || wordOfPlace(stop)}</span>
+                </span>
+                {stop.visited && (
+                  <span className="flex items-center gap-1 text-[13px] font-semibold text-good-ink">
+                    <Icon path={icons.check} size={15} weight={2.4} />
+                    Visited
                   </span>
-                </span>
-                <span className="text-muted">
-                  <Icon path={end} size={18} />
-                </span>
+                )}
+                <Icon path={end} size={17} weight={2} />
               </>,
-              "mb-4 flex min-w-0 flex-1 cursor-pointer items-center gap-3 self-start rounded-[18px] text-left",
+              "flex min-h-15.5 min-w-0 flex-1 cursor-pointer items-center gap-4 rounded-2xl bg-soft px-4 py-2 text-left hover:bg-mint lg:min-h-18 lg:rounded-none lg:bg-transparent lg:px-0 lg:hover:bg-transparent lg:hover:text-teal-ink lg:group-not-last:border-b lg:group-not-last:border-line",
             )}
           </li>
         );

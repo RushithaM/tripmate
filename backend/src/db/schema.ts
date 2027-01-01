@@ -1,4 +1,4 @@
-import { covers, documentKinds, fileTypes, type Photo, replies } from "@tripmate/shared";
+import { type Category, covers, documentKinds, fileTypes, type Photo, replies } from "@tripmate/shared";
 import { sql } from "drizzle-orm";
 import { boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
@@ -31,6 +31,8 @@ export const trips = pgTable(
     startDate: date("start_date", { mode: "string" }),
     endDate: date("end_date", { mode: "string" }),
     cover: coverEnum("cover").notNull(),
+    name: text("name"),
+    notes: text("notes"),
     ...photoColumns,
     organiserIdReady: boolean("organiser_id_ready").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -48,6 +50,8 @@ export const stops = pgTable(
     name: text("name").notNull(),
     day: integer("day").notNull(),
     time: text("time"), // "HH:MM", local to the place
+    category: text("category").$type<Category>(), // null is guessed from the name
+    notes: text("notes"),
     visitedAt: timestamp("visited_at", { withTimezone: true }),
     ...photoColumns,
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

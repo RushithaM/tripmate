@@ -2,18 +2,22 @@
 
 import { type Document, type DocumentInput, documentInput, type DocumentKind, type Documents, type Member, type Trip } from "@tripmate/shared";
 import { type FormEvent, type ReactNode, useMemo, useState } from "react";
-import { TripBar, TripTop } from "@/components/bottom-bar";
 import { DocumentList, DocumentView, kinds, type Source, useSavedDocuments } from "@/components/documents";
 import { FilePicker } from "@/components/file-picker";
+import { PhoneTop, TripBar } from "@/components/shell";
 import { TripPage } from "@/components/trip-page";
 import {
-  Back,
+  Bar,
   Button,
+  cardStyles,
   Columns,
   DetailRow,
+  Done,
   ErrorNote,
   Field,
   Filters,
+  FormScreen,
+  formStyles,
   Headline,
   Heading,
   Icon,
@@ -21,9 +25,8 @@ import {
   inputStyles,
   listStyles,
   Loading,
-  Pill,
   pageStyles,
-  screenStyles,
+  Pinned,
   Select,
   Sure,
   Sureness,
@@ -62,65 +65,65 @@ function DocumentsScreen({ trip }: { trip: Trip }) {
   const documents = data?.documents ?? [];
   const ready = documents.filter((d) => saved.includes(d.fileId)).length;
   const shown = documents.filter((d) => kind === "all" || d.kind === kind);
+  const offline = ready === documents.length ? "Available" : `${ready} of ${documents.length} saved`;
+  const count = (value: DocumentKind) => documents.filter((d) => d.kind === value).length;
+  const chip = (label: string, n: number) => (
+    <>
+      {label}
+      {n > 0 && <span className="max-lg:hidden"> ({n})</span>}
+    </>
+  );
   return (
-    <div className={`${pageStyles} pb-32`}>
-      <TripTop trip={trip} />
-      {data ? (
-        <>
-          {documents.length === 0 ? (
-            <Headline icon={icons.file} label="Documents" note="Keep tickets and hotel bookings here. They’re saved on this device, so they open without internet.">
-              Your tickets, <em>ready offline</em>
-            </Headline>
-          ) : (
-            <Headline
-              icon={icons.file}
-              label="Documents"
-              note={
-                ready < documents.length
-                  ? `${ready} of ${documents.length} saved on this device so far.`
-                  : ready === 1
-                    ? "It’s saved on this device."
-                    : ready === 2
-                      ? "Both are saved on this device."
-                      : `All ${ready} are saved on this device.`
-              }
-              action={
-                <Button icon={icons.plus} onClick={add}>
-                  Add a document
-                </Button>
-              }
-            >
-              Your tickets, <em>{ready < documents.length ? "in one place" : "ready offline"}</em>
-            </Headline>
-          )}
-          <Columns bottom={<Ids ids={data.ids} actions={actions} />}>
-            {documents.length === 0 ? (
-              <Button look="outline" icon={icons.plus} onClick={add}>
-                Add a document
-              </Button>
-            ) : (
-              <>
-                <Filters
-                  label="What kind"
-                  value={kind}
-                  onChange={setKind}
-                  options={[{ value: "all", label: "All" }, ...kinds.map((k) => ({ value: k.kind, label: k.heading, icon: k.kind === "other" ? undefined : k.icon }))]}
-                />
-                {shown.length === 0 ? (
-                  <p className="text-[15px] text-muted">Nothing of this kind yet.</p>
-                ) : (
-                  <DocumentList documents={shown} note={(d) => `${access(d)}${saved.includes(d.fileId) ? "" : ", not saved yet"}`} onOpen={(id) => view.open("doc", id)} />
-                )}
-              </>
+    <div className={`${pageStyles} pb-(--bar)`}>
+      <PhoneTop back />
+      <Headline
+        of={trip.place}
+        note={<span className="max-lg:hidden">Keep your key travel documents in one place</span>}
+        action={
+          <>
+            {documents.length > 0 && (
+              <p className="flex min-h-11.5 items-center gap-2 rounded-full bg-mint px-4.5 text-[15px]">
+                <Icon path={icons.save} size={19} />
+                <span>
+                  <b className="font-bold">Offline:</b> {offline}
+                </span>
+              </p>
             )}
-          </Columns>
-        </>
+            <Button icon={icons.plus} onClick={add}>
+              Add document
+            </Button>
+          </>
+        }
+      >
+        Documents
+      </Headline>
+      {data ? (
+        <Columns bottom={<Ids ids={data.ids} actions={actions} />}>
+          {documents.length === 0 ? (
+            <p className={`p-5 text-[15px] text-muted ${cardStyles}`}>Keep tickets and hotel bookings here. They’re saved on this device, so they open without internet.</p>
+          ) : (
+            <>
+              <Filters label="What kind" value={kind} onChange={setKind} options={[{ value: "all", label: chip("All", documents.length) }, ...kinds.map((k) => ({ value: k.kind, label: chip(k.heading, count(k.kind)) }))]} />
+              <p className="flex min-h-12.5 items-center gap-3.5 rounded-2xl bg-soft px-4 text-[15px] lg:hidden">
+                <Icon path={icons.save} />
+                <span className="flex-1">{ready === documents.length ? "Available offline" : `${offline} for offline`}</span>
+                {ready === documents.length && <Done label="Yes" />}
+              </p>
+              {shown.length === 0 ? <p className="text-[15px] text-muted">Nothing of this kind yet.</p> : <DocumentList documents={shown} note={access} saved={saved} onOpen={(id) => view.open("doc", id)} />}
+            </>
+          )}
+        </Columns>
       ) : error ? (
         <ErrorNote error={error} onRetry={() => refetch()} />
       ) : (
         <Loading />
       )}
-      <TripBar trip={trip} current="documents" plus={{ label: "Add a document", onClick: add }} />
+      <Pinned bar className="lg:hidden">
+        <Button icon={icons.plus} onClick={add}>
+          Add document
+        </Button>
+      </Pinned>
+      <TripBar trip={trip} />
     </div>
   );
 }
@@ -128,26 +131,46 @@ function DocumentsScreen({ trip }: { trip: Trip }) {
 const accessLabel = (access: string, friends: Member[]) =>
   access === "everyone" ? "Everyone going" : access === "organiser" ? "Only you" : `You and ${friends.find((m) => m.id === access)?.name ?? "one friend"}`;
 
+/** Who has their ID ready. On phones the names wait behind one row. */
 function Ids({ ids, actions }: { ids: Documents["ids"]; actions: Actions }) {
+  const [open, setOpen] = useState(false);
+  const ready = ids.filter((p) => p.ready).length;
   return (
-    <section className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between gap-3">
-        <Heading>ID cards</Heading>
-        <Pill look="due">
-          {ids.filter((p) => p.ready).length} of {ids.length} ready
-        </Pill>
+    <section className={`max-lg:mt-1 ${cardStyles}`}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-18 w-full cursor-pointer items-center gap-4 px-4 text-left lg:hidden">
+        <Icon path={icons.id} size={25} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-bold">Participant ID readiness</span>
+          <span className="block text-[15px] text-muted">
+            {ready} of {ids.length} {ids.length === 1 ? "ID" : "IDs"} ready
+          </span>
+        </span>
+        <span className={open ? "rotate-180" : ""}>
+          <Icon path={icons.down} size={18} weight={2} />
+        </span>
+      </button>
+      <div className={`flex-col gap-3 px-4 pb-4 lg:flex lg:p-5 ${open ? "flex" : "hidden"}`}>
+        <div className="flex flex-col gap-3 max-lg:hidden">
+          <Heading>Participant readiness</Heading>
+          <p className="text-xl font-bold">
+            {ready} of {ids.length} {ids.length === 1 ? "ID" : "IDs"} ready
+          </p>
+          <div className="flex">
+            <Bar part={ready / ids.length} />
+          </div>
+        </div>
+        <ErrorNote error={actions.setId.error} />
+        <ul className="divide-y divide-line">
+          {ids.map(({ memberId, name, ready }) => (
+            <li key={memberId ?? "you"} className="flex min-h-12 items-center gap-1.5">
+              <TickBox done={ready} label={`${name ?? "You"}, ID ready`} onChange={(value) => actions.setId.mutate({ memberId, ready: value })} />
+              <span className="min-w-0 flex-1 text-[15px] font-semibold break-words">{name ?? "You"}</span>
+              <span className="text-sm text-muted">{ready ? "ID ready" : "ID pending"}</span>
+            </li>
+          ))}
+        </ul>
+        <Sure>Just a tick. Nobody’s ID is uploaded.</Sure>
       </div>
-      <ErrorNote error={actions.setId.error} />
-      <ul className={listStyles}>
-        {ids.map(({ memberId, name, ready }) => (
-          <li key={memberId ?? "you"} className="flex min-h-13.5 items-center gap-1.5">
-            <TickBox done={ready} label={`${name ?? "You"}, ID ready`} onChange={(value) => actions.setId.mutate({ memberId, ready: value })} />
-            <span className="min-w-0 flex-1 text-[15px] font-semibold break-words">{name ?? "You"}</span>
-            <span className="text-[13px] text-muted">{ready ? "Has ID ready" : "Not yet"}</span>
-          </li>
-        ))}
-      </ul>
-      <Sure>Just a tick. Nobody’s ID is uploaded.</Sure>
     </section>
   );
 }
@@ -157,14 +180,14 @@ const details = documentInput.omit({ fileId: true });
 
 function DocumentForm({ value, file, friends, pickLabel, busy, error, submitLabel, onChange, onFile, onSubmit, children }: { value: Details; file: File | null; friends: Member[]; pickLabel: string; busy: boolean; error: Error | string | null; submitLabel: string; onChange: (value: Details) => void; onFile: (file: File) => void; onSubmit: (event: FormEvent) => void; children: ReactNode }) {
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5.5">
+    <form onSubmit={onSubmit} noValidate className={formStyles}>
       <fieldset>
         <legend className="sr-only">What is it?</legend>
         <div className="grid grid-cols-3 gap-2.5">
           {kinds.map(({ kind, option, icon }) => (
             <label
               key={kind}
-              className="flex h-26 min-w-0 cursor-pointer flex-col justify-between rounded-[22px] border border-line bg-white p-3.5 text-sm leading-tight font-semibold has-checked:border-label has-checked:bg-cream has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-label"
+              className="flex h-24 min-w-0 cursor-pointer flex-col justify-between rounded-2xl border border-line bg-white p-3.5 text-sm leading-tight font-semibold has-checked:border-navy has-checked:bg-mint has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-teal"
             >
               <input type="radio" name="kind" value={kind} checked={value.kind === kind} onChange={() => onChange({ ...value, kind })} className="sr-only" />
               <Icon path={icon} size={24} />
@@ -174,10 +197,10 @@ function DocumentForm({ value, file, friends, pickLabel, busy, error, submitLabe
         </div>
       </fieldset>
       <FilePicker label={pickLabel} file={file} onChoose={onFile} />
-      <Field label="Name">
+      <Field label="Document name" icon={icons.file}>
         <input value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value })} maxLength={80} placeholder="Train to Goa" className={inputStyles} />
       </Field>
-      <Field label="Who can open it?" hint={value.access === "everyone" ? "Friends you’ve approved who are going." : undefined}>
+      <Field label="Who can open it?" icon={icons.lock} hint={value.access === "everyone" ? "Friends you’ve approved who are going." : undefined}>
         <Select value={value.access} onChange={(e) => onChange({ ...value, access: e.target.value })}>
           <option value="everyone">Everyone going</option>
           <option value="organiser">Only you</option>
@@ -189,10 +212,12 @@ function DocumentForm({ value, file, friends, pickLabel, busy, error, submitLabe
         </Select>
       </Field>
       <ErrorNote error={error} />
-      <Button type="submit" disabled={busy}>
-        {busy ? "Saving…" : submitLabel}
-      </Button>
-      {children}
+      <Pinned>
+        <Button type="submit" disabled={busy}>
+          {busy ? "Saving…" : submitLabel}
+        </Button>
+        {children}
+      </Pinned>
     </form>
   );
 }
@@ -211,15 +236,11 @@ function AddDocument({ friends, actions, onClose }: { friends: Member[]; actions
   }
 
   return (
-    <div className={`${screenStyles} pb-8`}>
-      <Back to={onClose} label="Back to documents" />
-      <Headline icon={icons.file} label="New document">
-        What are you <em>saving</em>?
-      </Headline>
+    <FormScreen to={onClose} back="Back to documents" title="Add document">
       <DocumentForm value={value} file={file} friends={friends} pickLabel="Choose a photo or PDF" busy={save.isPending} error={problem ?? save.error} submitLabel="Save document" onChange={setValue} onFile={setFile} onSubmit={submit}>
         <Sure>It’s stored privately until you delete it or the trip.</Sure>
       </DocumentForm>
-    </div>
+    </FormScreen>
   );
 }
 
@@ -248,17 +269,13 @@ function OneDocument({ document, source, friends, access, saved, actions, onClos
 
   if (mode === "edit") {
     return (
-      <div className={`${screenStyles} pb-8`}>
-        <Back to={() => show("view")} label="Back to the document" />
-        <Headline icon={icons.file} label="Document">
-          Change <em>{document.name}</em>
-        </Headline>
+      <FormScreen to={() => show("view")} back="Back to the document" title="Edit document">
         <DocumentForm value={value} file={file} friends={friends} pickLabel="Replace the file" busy={save.isPending} error={problem ?? save.error} submitLabel="Save changes" onChange={setValue} onFile={setFile} onSubmit={submit}>
           <Button look="text" disabled={save.isPending} onClick={() => show("view")}>
             Cancel
           </Button>
         </DocumentForm>
-      </div>
+      </FormScreen>
     );
   }
   return (

@@ -1,10 +1,9 @@
 "use client";
 
 import { nameInput } from "@tripmate/shared";
-import { HomeBar } from "@/components/bottom-bar";
 import { EditRow, UpiRow } from "@/components/edit-row";
 import { Guard } from "@/components/guard";
-import { Button, DetailRow, ErrorNote, Heading, icons, initialOf, listStyles, Loading, pageStyles, Sure } from "@/components/ui";
+import { Button, cardStyles, DetailRow, ErrorNote, Face, Headline, Heading, icons, listStyles, Loading, pageStyles, SubTop, Sure } from "@/components/ui";
 import { useMe, useTrips } from "@/lib/api";
 import { today } from "@/lib/dates";
 import { loginEmail, MIN_PASSWORD, useSession } from "@/lib/session";
@@ -25,22 +24,18 @@ function Profile() {
   const planned = trips?.filter((t) => t.endDate && t.endDate >= today()).length;
 
   return (
-    <div className={`${pageStyles} pb-32`}>
+    <div className={`${pageStyles} pb-8`}>
+      <SubTop to="/" label="My trips" />
       {me.data ? (
         <>
-          <header className="flex items-center gap-4">
-            <span aria-hidden="true" className="flex size-19 shrink-0 items-center justify-center rounded-full bg-cream text-[29px] font-semibold">
-              {initialOf(me.data.name)}
-            </span>
-            <div className="min-w-0">
-              <h1 className="text-[28px] leading-[1.18] font-medium tracking-[-0.02em] break-words">{me.data.name}</h1>
-              {planned !== undefined && <p className="mt-0.5 text-[15px] text-muted">{planned === 1 ? "1 trip planned" : `${planned} trips planned`}</p>}
-            </div>
-          </header>
+          <div className="flex items-center gap-4">
+            <Face name={me.data.name} className="size-18 text-3xl" />
+            <Headline note={planned === undefined ? undefined : planned === 1 ? "1 trip planned" : `${planned} trips planned`}>{me.data.name}</Headline>
+          </div>
           <div className="flex flex-col gap-5.5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-10">
           <section className="flex flex-col gap-2.5">
             <Heading>Getting paid</Heading>
-            <div className="rounded-3xl bg-white px-4 pt-1.5 pb-4 shadow-card">
+            <div className={`px-4 pt-1.5 pb-4 ${cardStyles}`}>
               <UpiRow upiId={me.data.upiId} />
               <Sure>Only friends you’ve approved can see it.</Sure>
             </div>
@@ -64,7 +59,7 @@ function Profile() {
                 }}
               />
               {email && (
-                <DetailRow icon={icons.chat} name="Email">
+                <DetailRow icon={icons.mail} name="Email">
                   {email}
                 </DetailRow>
               )}
@@ -97,7 +92,6 @@ function Profile() {
       <Button look="outline" icon={icons.logout} className="lg:self-start lg:px-8" onClick={signOut}>
         Log out
       </Button>
-      <HomeBar current="profile" />
     </div>
   );
 }

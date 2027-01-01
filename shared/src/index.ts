@@ -23,12 +23,18 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((toUtc(to) - toUtc(from)) / DAY_MS);
 }
 
+/** Words someone may leave out. Null clears them, and leaving the field out keeps what was saved. */
+const optionalText = (max: number, name: string) => z.string().trim().max(max, `Keep the ${name} under ${max} letters`).nullable().optional();
+
 export const tripInput = z
   .object({
     place: z.string().trim().min(1, "Enter a place").max(80, "Keep the place under 80 letters"),
     startDate: z.iso.date("Enter a valid start date").nullable(),
     endDate: z.iso.date("Enter a valid end date").nullable(),
     cover: z.enum(covers),
+    /** What the group calls the trip, such as "Goa Getaway". */
+    name: optionalText(80, "trip name"),
+    notes: optionalText(1000, "notes"),
   })
   .superRefine((trip, ctx) => {
     const fail = (message: string) => ctx.addIssue({ code: "custom", path: ["endDate"], message });
@@ -39,6 +45,9 @@ export const tripInput = z
   });
 export type TripInput = z.infer<typeof tripInput>;
 
+export const categories = ["sight", "beach", "nature", "food", "stay", "travel"] as const;
+export type Category = (typeof categories)[number];
+
 const stopFields = {
   name: z.string().trim().min(1, "Enter a place").max(120, "Keep the name under 120 letters"),
   day: z.number().int().min(1).max(MAX_TRIP_DAYS),
@@ -46,6 +55,9 @@ const stopFields = {
     .string()
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a valid time")
     .nullable(),
+  /** Null means it is guessed from the name. */
+  category: z.enum(categories).nullable().optional(),
+  notes: optionalText(1000, "notes"),
 };
 
 export const stopInput = z.object(stopFields);
@@ -86,6 +98,9 @@ export const stop = z.object({
   day: z.number(),
   time: z.string().nullable(),
   visited: z.boolean(),
+  category: z.enum(categories).nullable(),
+  /** Only the organiser sees these. */
+  notes: z.string().nullable(),
   ...photoFields,
 });
 export type Stop = z.infer<typeof stop>;
@@ -96,6 +111,9 @@ export const trip = z.object({
   startDate: z.string().nullable(),
   endDate: z.string().nullable(),
   cover: z.enum(covers),
+  name: z.string().nullable(),
+  /** Only the organiser sees these. */
+  notes: z.string().nullable(),
   ...photoFields,
   /** People going, counting the organiser. */
   going: z.number(),
@@ -274,7 +292,7 @@ export const invite = z.object({
   going: z.number(),
   me: member.omit({ id: true }).nullable(),
   stops: z.array(
-    z.object({ id: z.uuid(), name: z.string(), day: z.number(), time: z.string().nullable(), photo: photo.nullable() }),
+    z.object({ id: z.uuid(), name: z.string(), day: z.number(), time: z.string().nullable(), category: z.enum(categories).nullable(), photo: photo.nullable() }),
   ),
   /** Friends who are going. Empty until approved. */
   friends: z.array(z.string()),

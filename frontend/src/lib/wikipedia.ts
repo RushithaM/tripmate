@@ -116,3 +116,5 @@ export async function lookUpPhotos(place: string, stops: string[]) {
 
 /** Wikimedia keeps ready-made copies at fixed widths. Small pictures don't need the big one. */
 export const smallerPhoto = (url: string) => url.replace(/\/960px-(?=[^/]+$)/, "/330px-");
+/** A copy for wide screens. Older photos may not have one, so be ready to use the normal copy. */
+export const widerPhoto = (url: string) => url.replace(/\/960px-(?=[^/]+$)/, "/1920px-");

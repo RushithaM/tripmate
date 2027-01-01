@@ -1,10 +1,10 @@
 "use client";
 
-import type { Cover, Photo } from "@tripmate/shared";
+import type { Category, Cover, Photo } from "@tripmate/shared";
 import { useState } from "react";
 import { useRemovePhoto } from "@/lib/api";
 import { generalPhotos } from "@/lib/general-photos";
-import { smallerPhoto } from "@/lib/wikipedia";
+import { smallerPhoto, widerPhoto } from "@/lib/wikipedia";
 import { ErrorNote, icons } from "./ui";
 
 export const coverNames: Record<Cover, string> = { beach: "Beach", palace: "City", hills: "Hills", forest: "Forest", mountains: "Mountains" };
@@ -13,14 +13,14 @@ const coverArt: Record<Cover, string> = { beach: "goa", palace: "jaipur", hills:
 export const artOfCover = (cover: Cover) => `/art/${coverArt[cover]}.svg`;
 
 // Checked in order: "Breakfast and check out" is about the hotel, "Lunch by the beach" about food.
-const kinds: [string, RegExp][] = [
+const kinds: [Category, RegExp][] = [
   ["stay", /\b(check[ -]?(in|out)|hotel|hostel|resort|homestay|airbnb|villa|rest)\b/i],
   ["food", /\b(breakfast|brunch|lunch|dinner|caf[eé]|coffee|restaurant|food|eat|bar|drinks?|snacks?|thali|biryani|bakery)\b/i],
-  ["travel", /\b(train|flight|fly|bus|drive|airport|railway|ferry|taxi|cab|road trip)\b/i],
+  ["travel", /\b(train|flight|fly|bus|drive|airport|scooter|bike|railway|ferry|taxi|cab|road trip)\b/i],
   ["beach", /\b(beach|island|sea|surf|boat|cruise|snorkel\w*|scuba|dive)\b/i],
   ["nature", /\b(gardens?|lake|river|falls|waterfall|trek|hike|park|forest|valley|hills?|mountain|peak|dunes|dam|view ?point|point|sunset|sunrise|safari|camp\w*|la)\b/i],
 ];
-const kindWords: Record<string, { word: string; icon: string }> = {
+export const kindWords: Record<Category, { word: string; icon: string }> = {
   stay: { word: "Stay", icon: icons.bed },
   food: { word: "Food", icon: icons.food },
   travel: { word: "Travel", icon: icons.train },
@@ -28,14 +28,28 @@ const kindWords: Record<string, { word: string; icon: string }> = {
   nature: { word: "Outdoors", icon: icons.mountains },
   sight: { word: "Sightseeing", icon: icons.camera },
 };
-/** What kind of stop this is, guessed from its name. */
-export const kindOfPlace = (name: string) => kindWords[kindOf(name)]!;
+type Place = { name: string; category?: Category | null };
+/** What kind of stop this is: what the organiser picked, or a guess from its name. */
+const kindOf = (place: Place): Category => place.category ?? kinds.find(([, words]) => words.test(place.name))?.[0] ?? "sight";
+
+// Checked before the kinds above, because these say more than "Travel" or "Beach".
+const exactIcons: [string, RegExp][] = [
+  [icons.plane, /\b(flight|fly|plane|airport|arrive)\b/i],
+  [icons.boat, /\b(boat|cruise|ferry|sail\w*|kayak\w*)\b/i],
+  [icons.scooter, /\b(scooter|scooty|bike|motorbike)\b/i],
+];
+const exactIcon = (name: string) => exactIcons.find(([, words]) => words.test(name))?.[0];
+/** The icon for a stop on the plan. */
+export const iconOfPlace = (place: Place) => (place.category ? undefined : exactIcon(place.name)) ?? kindWords[kindOf(place)].icon;
+/** The icon for a cost or a document, or `otherwise` when its name doesn't say what it is. */
+export const iconOfThing = (name: string, otherwise: string) => exactIcon(name) ?? (kinds.some(([, words]) => words.test(name)) ? kindWords[kindOf({ name })].icon : otherwise);
+export const wordOfPlace = (place: Place) => kindWords[kindOf(place)].word;
 
 const search = (query: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 export const mapOfPlace = (name: string, tripPlace: string) => search(`${name}, ${tripPlace}`);
 /** One day's places as a route in Google Maps. Meals, hotels and journeys rarely name a real place, so they are left out. */
-export function mapOfDay(names: string[], tripPlace: string): string {
-  const real = names.filter((name) => ["beach", "nature", "sight"].includes(kindOf(name))).map((name) => `${name}, ${tripPlace}`);
+export function mapOfDay(places: Place[], tripPlace: string): string {
+  const real = places.filter((place) => ["beach", "nature", "sight"].includes(kindOf(place))).map(({ name }) => `${name}, ${tripPlace}`);
   if (real.length === 0) return search(tripPlace);
   if (real.length === 1) return search(real[0]!);
   const between = real.slice(1, -1).slice(0, 9);
@@ -43,16 +57,15 @@ export function mapOfDay(names: string[], tripPlace: string): string {
   return `https://www.google.com/maps/dir/?${route}`;
 }
 
-const kindOf = (name: string) => kinds.find(([, words]) => words.test(name))?.[0] ?? "sight";
-/** The drawing for a place without a photo, guessed from its name. */
-export const artOfPlace = (name: string) => `/art/${kindOf(name)}.svg`;
+/** The drawing for a place without a photo, by its kind. */
+export const artOfPlace = (place: Place) => `/art/${kindOf(place)}.svg`;
 
 /**
  * The photo to show for a place. Meals, hotels and journeys have no page of their own, so they get
  * a general photo. Anything else without a photo shows the trip's.
  */
-export const photoOfPlace = (stop: { name: string; photo: Photo | null }, tripPhoto: Photo | null): Photo | null =>
-  stop.photo ?? generalPhotos[kindOf(stop.name)] ?? tripPhoto;
+export const photoOfPlace = (stop: Place & { photo: Photo | null }, tripPhoto: Photo | null): Photo | null =>
+  stop.photo ?? generalPhotos[kindOf(stop)] ?? tripPhoto;
 
 /** The licences ask for credit. It lives in the alt text, to keep the screens clean. */
 const creditOf = (photo: Photo) => `Photo by ${photo.author}, ${photo.license}, Wikimedia Commons`;
@@ -62,6 +75,7 @@ export function Picture({
   photo,
   art,
   small = false,
+  wide = false,
   first = false,
   focus,
   className = "",
@@ -69,15 +83,18 @@ export function Picture({
   photo: Photo | null;
   art: string;
   small?: boolean;
+  /** Fills a wide screen, so it asks for a larger copy when there is one. */
+  wide?: boolean;
   /** The main picture on the screen, loaded before anything else. The rest wait until they are near. */
   first?: boolean;
   /** The part to keep when the frame crops the photo, as a CSS position. */
   focus?: string;
   className?: string;
 }) {
-  const [broken, setBroken] = useState<string | null>(null);
+  const [broken, setBroken] = useState<string[]>([]);
   const [ready, setReady] = useState<string | null>(null);
-  const src = photo && broken !== photo.url ? (small ? smallerPhoto(photo.url) : photo.url) : art;
+  const copies = photo ? [small ? smallerPhoto(photo.url) : wide ? widerPhoto(photo.url) : photo.url, photo.url] : [];
+  const src = copies.find((url) => !broken.includes(url)) ?? art;
   return (
     <span className={`block shrink-0 overflow-hidden ${ready === src ? "" : "photo-waiting"} ${className}`}>
       <img
@@ -93,7 +110,7 @@ export function Picture({
         decoding="async"
         style={{ objectPosition: focus }}
         onLoad={() => setReady(src)}
-        onError={() => src !== art && setBroken(photo!.url)}
+        onError={() => src !== art && setBroken((all) => [...all, src])}
         className={`size-full object-cover transition-opacity duration-300 ${ready === src ? "opacity-100" : "opacity-0"}`}
       />
     </span>
@@ -106,9 +123,9 @@ export function EditPhoto({ tripId, stopId, name, photo, shown, art, className }
   return (
     <div className="flex flex-col gap-2">
       <div className="relative">
-        <Picture photo={shown} art={art} first className={`leaf w-full ${className}`} />
+        <Picture photo={shown} art={art} first className={`w-full rounded-3xl ${className}`} />
         {photo && (
-          <button type="button" disabled={remove.isPending} onClick={() => remove.mutate(name)} className="absolute top-0 right-0 min-h-11 cursor-pointer rounded-full bg-white px-4 text-[13px] font-semibold shadow-card hover:bg-soft disabled:opacity-60">
+          <button type="button" disabled={remove.isPending} onClick={() => remove.mutate(name)} className="absolute top-3 right-3 min-h-11 cursor-pointer rounded-full bg-white px-4 text-[13px] font-semibold shadow-card hover:bg-soft disabled:opacity-60">
             Remove photo
           </button>
         )}

@@ -65,9 +65,9 @@ importers:
 
   frontend:
     dependencies:
-      '@fontsource-variable/plus-jakarta-sans':
-        specifier: ^6.0.2
-        version: 6.0.2
+      '@fontsource-variable/albert-sans':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@supabase/supabase-js':
         specifier: ^2.121.0
         version: 2.121.0
@@ -772,8 +772,8 @@ packages:
   '@fastify/swagger@9.10.0':
     resolution: {integrity: sha512-29BHpYYAApaxRmdi/yFFmVNihO//RpNl2OkJmkAKsThioo/j4E110DwWDCzje75NlHS/n0YsbnJt7boJfJG4dA==}
 
-  '@fontsource-variable/plus-jakarta-sans@6.0.2':
-    resolution: {integrity: sha512-psErxGd+AJbpvIx4vwTETBtnIwp9XsqpMeZrfj1WN518yVzt6IBdsCuEiDZFxr18jlFhdxjj9W3G1X0Yd5x5ow==}
+  '@fontsource-variable/albert-sans@6.0.0':
+    resolution: {integrity: sha512-vgSEzYoWpuS/nIAvLFtW6VkDR7fVt17Muj1ERedRkNHkuM1i0ISIR0/9ae4si3vx6Bl2o5aSWSg6Z9KY6mJIMw==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -2665,7 +2665,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@fontsource-variable/plus-jakarta-sans@6.0.2': {}
+  '@fontsource-variable/albert-sans@6.0.0': {}
 
   '@img/colour@1.1.0':
     optional: true

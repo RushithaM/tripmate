@@ -4,7 +4,7 @@ import type { Trip } from "@tripmate/shared";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { TripPage } from "@/components/trip-page";
-import { Back, buttonStyles, ErrorNote, Headline, Icon, icons, Loading, screenStyles, Split, Sure } from "@/components/ui";
+import { buttonStyles, ErrorNote, Field, FormScreen, Icon, icons, Loading, Pinned, screenStyles, SubTop, Sure, TextBox } from "@/components/ui";
 import { useMoney, usePeople, useReminders, useTasks } from "@/lib/api";
 import { capital, dueText, momentDay, rupees, shortDay, today } from "@/lib/dates";
 
@@ -61,7 +61,7 @@ function Load({ trip }: { trip: Trip }) {
   if (!about || about.who.length === 0) {
     return (
       <div className={screenStyles}>
-        <Back to={about?.back ?? `/trips/${trip.id}`} />
+        <SubTop to={about?.back ?? `/trips/${trip.id}`} />
         <p>There’s nobody left to remind about this.</p>
       </div>
     );
@@ -77,43 +77,37 @@ function Remind({ tripId, about, hasLink }: { tripId: string; about: About; hasL
   const last = earlier.map((r) => r.at).sort().at(-1);
 
   return (
-    <Split
-      dark={
-        <>
-          <Back look="dark" to={about.back} />
-          <Headline dark icon={icons.bell} label="Reminder" note={about.note}>
-            Nudge <em>{who.length === 1 ? who[0]!.name : `${who.length} friends`}</em> about {about.subject}
-          </Headline>
-        </>
-      }
-    >
-        <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-semibold">Message</span>
-          <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={8} maxLength={1000} className="w-full resize-none rounded-3xl border border-edge bg-white p-4 text-base leading-normal" />
-        </label>
-        <Sure>Nothing is sent until you pick the chat and press send in WhatsApp.</Sure>
-        {!hasLink && <p className="rounded-3xl bg-cream p-4 text-[15px]">This trip has no invite link right now, so the message doesn’t include one. You can create one where the trip says who’s going.</p>}
-        {last && (
-          <div className="flex items-center gap-3 rounded-3xl bg-white p-4 shadow-card">
-            <span className="text-label">
-              <Icon path={icons.clock} size={20} />
-            </span>
-            <div>
-              <h2 className="text-[15px] font-semibold">Last reminder</h2>
-              <p className="text-[13px] text-muted">{momentDay(last)}, opened in WhatsApp</p>
-            </div>
-          </div>
-        )}
+    <FormScreen to={about.back} title={`Remind ${who.length === 1 ? who[0]!.name : `${who.length} friends`}`}>
+      <div className="flex items-center gap-3.5 rounded-2xl bg-mint p-4.5">
+        <Icon path={icons.bell} size={25} />
+        <div className="min-w-0">
+          <h2 className="text-[17px] font-bold break-words">{about.subject}</h2>
+          {about.note && <p className="text-[15px]">{about.note}</p>}
+        </div>
+      </div>
+      <Field label="Message" icon={icons.chat}>
+        <TextBox value={message} onChange={(e) => setMessage(e.target.value)} maxLength={1000} className="min-h-40" />
+      </Field>
+      <Sure>Nothing is sent until you pick the chat and press send in WhatsApp.</Sure>
+      {!hasLink && <p className="rounded-2xl bg-amber p-4 text-[15px]">This trip has no invite link right now, so the message doesn’t include one. You can create one under People.</p>}
+      {last && (
+        <p className="flex items-center gap-3 text-sm text-muted">
+          <Icon path={icons.clock} size={20} />
+          Last reminder: {momentDay(last)}, opened in WhatsApp
+        </p>
+      )}
+      <Pinned>
         <a
           href={`https://wa.me/?text=${encodeURIComponent(message)}`}
           target="_blank"
           rel="noreferrer"
           onClick={() => note.mutate({ costId, taskId, memberIds: who.map((w) => w.id) })}
-          className={`mt-auto ${buttonStyles.main}`}
+          className={buttonStyles.main}
         >
           <Icon path={icons.chat} size={19} />
           Open WhatsApp
         </a>
-    </Split>
+      </Pinned>
+    </FormScreen>
   );
 }

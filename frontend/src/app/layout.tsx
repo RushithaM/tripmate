@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   icons: { apple: "/icon-192.png", icon: "/icon-192.png" },
 };
 
-export const viewport: Viewport = { themeColor: "#faf4ef", viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#fbfcfd", viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
