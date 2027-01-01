@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { isSaved, keepOnly, loadFile } from "@/lib/files";
 import { drawPage, openPdf, savePdfReader } from "@/lib/pdf";
-import { Back, Button, ErrorNote, Headline, Icon, icons, screenStyles } from "./ui";
+import { Back, Button, Columns, ErrorNote, Headline, Icon, icons, pageStyles } from "./ui";
 
 export const kinds: { kind: DocumentKind; heading: string; option: string; icon: string }[] = [
   { kind: "travel", heading: "Travel", option: "Travel ticket", icon: icons.train },
@@ -72,11 +72,19 @@ export function DocumentView({ document, source, onBack, children }: { document:
     retry: 1,
   });
   return (
-    <div className={`${screenStyles} pb-8`}>
+    <div className={`${pageStyles} pb-8`}>
       <Back to={onBack} label="Back to documents" />
       <Headline icon={kindOf(document).icon} label={kindOf(document).option}>
         {document.name}
       </Headline>
+      <Columns
+        bottom={
+          <>
+            {file.data && <ShareFile file={file.data} name={document.name} />}
+            {children}
+          </>
+        }
+      >
       {file.data ? (
         <FilePreview key={document.fileId} file={file.data} name={document.name} />
       ) : file.error ? (
@@ -84,8 +92,7 @@ export function DocumentView({ document, source, onBack, children }: { document:
       ) : (
         <Opening />
       )}
-      {file.data && <ShareFile file={file.data} name={document.name} />}
-      {children}
+      </Columns>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { nameInput } from "@tripmate/shared";
 import { HomeBar } from "@/components/bottom-bar";
 import { EditRow, UpiRow } from "@/components/edit-row";
 import { Guard } from "@/components/guard";
-import { Button, DetailRow, ErrorNote, Heading, icons, initialOf, listStyles, Loading, screenStyles, Sure } from "@/components/ui";
+import { Button, DetailRow, ErrorNote, Heading, icons, initialOf, listStyles, Loading, pageStyles, Sure } from "@/components/ui";
 import { useMe, useTrips } from "@/lib/api";
 import { today } from "@/lib/dates";
 import { loginEmail, MIN_PASSWORD, useSession } from "@/lib/session";
@@ -25,7 +25,7 @@ function Profile() {
   const planned = trips?.filter((t) => t.endDate && t.endDate >= today()).length;
 
   return (
-    <div className={`${screenStyles} pb-32`}>
+    <div className={`${pageStyles} pb-32`}>
       {me.data ? (
         <>
           <header className="flex items-center gap-4">
@@ -37,6 +37,7 @@ function Profile() {
               {planned !== undefined && <p className="mt-0.5 text-[15px] text-muted">{planned === 1 ? "1 trip planned" : `${planned} trips planned`}</p>}
             </div>
           </header>
+          <div className="flex flex-col gap-5.5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-10">
           <section className="flex flex-col gap-2.5">
             <Heading>Getting paid</Heading>
             <div className="rounded-3xl bg-white px-4 pt-1.5 pb-4 shadow-card">
@@ -86,13 +87,14 @@ function Profile() {
               )}
             </div>
           </section>
+          </div>
         </>
       ) : me.error ? (
         <ErrorNote error={me.error} onRetry={() => me.refetch()} />
       ) : (
         <Loading />
       )}
-      <Button look="outline" icon={icons.logout} onClick={signOut}>
+      <Button look="outline" icon={icons.logout} className="lg:self-start lg:px-8" onClick={signOut}>
         Log out
       </Button>
       <HomeBar current="profile" />

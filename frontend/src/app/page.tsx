@@ -6,7 +6,7 @@ import { type ReactNode, useState } from "react";
 import { HomeBar } from "@/components/bottom-bar";
 import { Guard } from "@/components/guard";
 import { artOfCover, Picture } from "@/components/picture";
-import { ErrorNote, Filters, Headline, Icon, icons, initialOf, Loading, screenStyles, Strip } from "@/components/ui";
+import { ErrorNote, Filters, Headline, Icon, icons, initialOf, Loading, pageStyles, Strip } from "@/components/ui";
 import { useFindPhotos, useMe, useTrips } from "@/lib/api";
 import { daysAway, pillDates, today, tripDates } from "@/lib/dates";
 
@@ -49,8 +49,8 @@ function MyTrips() {
   const list = shown === "upcoming" ? later : groups[shown];
 
   return (
-    <div className={`${screenStyles} gap-5! pb-32`}>
-      <div className="flex items-center justify-between">
+    <div className={`${pageStyles} max-lg:gap-5! pb-32`}>
+      <div className="flex items-center justify-between lg:hidden">
         <span className="text-[17px] font-semibold tracking-[0.14em]">TRIPMATE</span>
         <Link href="/profile" aria-label="Your profile" className="flex size-11.5 items-center justify-center rounded-full bg-cream text-[17px] font-semibold hover:bg-trail">
           {me.data ? initialOf(me.data.name) : <Icon path={icons.person} size={20} />}
@@ -61,23 +61,31 @@ function MyTrips() {
         <ErrorNote error={error} onRetry={() => refetch()} />
       ) : (
         <>
-          <Welcome next={next} later={later.length} now={now} />
-          <Link href="/trips/new" className="flex h-15 items-center gap-2.5 rounded-full bg-white pr-1.5 pl-4.5 shadow-card hover:bg-soft">
-            <span className="text-label">
-              <Icon path={icons.pin} size={20} />
-            </span>
-            <span className="flex-1 text-[15px] text-muted">Where to next?</span>
-            <span className="flex size-11.5 items-center justify-center rounded-full bg-night text-white">
-              <Icon path={icons.arrow} size={20} />
-            </span>
-          </Link>
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
+            <Welcome next={next} later={later.length} now={now} />
+            <Link href="/trips/new" className="flex h-15 shrink-0 items-center lg:w-90 gap-2.5 rounded-full bg-white pr-1.5 pl-4.5 shadow-card hover:bg-soft">
+              <span className="text-label">
+                <Icon path={icons.pin} size={20} />
+              </span>
+              <span className="flex-1 text-[15px] text-muted">Where to next?</span>
+              <span className="flex size-11.5 items-center justify-center rounded-full bg-night text-white">
+                <Icon path={icons.arrow} size={20} />
+              </span>
+            </Link>
+          </div>
           <Filters label="Which trips" options={filters} value={shown} onChange={setShown} />
           <div className="flex flex-col gap-3">
             {shown === "upcoming" && next && <NextTrip trip={next} now={now} />}
-            {shown === "upcoming" && groups.upcoming.map((trip) => <Waiting key={trip.id} trip={trip} />)}
+            {shown === "upcoming" && (
+              <div className="grid gap-3 empty:hidden lg:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))]">
+                {groups.upcoming.map((trip) => (
+                  <Waiting key={trip.id} trip={trip} />
+                ))}
+              </div>
+            )}
             {groups[shown].length === 0 && <p className="py-3 text-[15px] text-muted">{empty[shown]}</p>}
             {list.length > 0 && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
                 {list.map((trip, i) => (
                   <SmallTrip key={trip.id} trip={trip} now={now} wide={i === list.length - 1 && list.length % 2 === 1} />
                 ))}
@@ -140,7 +148,7 @@ function NextTrip({ trip, now }: { trip: Trip; now: string }) {
   const extra = friends.length - 3;
   const face = "flex size-9.5 items-center justify-center rounded-full border-2 border-white text-sm font-semibold";
   return (
-    <PhotoCard trip={trip} first className="h-57.5">
+    <PhotoCard trip={trip} first className="h-57.5 lg:h-95">
       <span className="absolute top-3.5 left-3.5 flex h-8.5 items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-bold tracking-wider text-label uppercase">
         <Icon path={icons.case} size={16} />
         {trip.startDate! <= now ? "On now" : "Next trip"}
@@ -169,7 +177,7 @@ function SmallTrip({ trip, now, wide }: { trip: Trip; now: string; wide: boolean
   const days = daysAway(trip, now);
   const line = days === null ? "No dates yet" : days > 0 ? `${pillDates(trip)}, ${days} days` : tripDates(trip);
   return (
-    <PhotoCard trip={trip} className={wide ? "col-span-2 h-30" : "h-34.5"}>
+    <PhotoCard trip={trip} className={wide ? "col-span-2 h-30 lg:col-span-1 lg:h-52" : "h-34.5 lg:h-52"}>
       <span className="absolute inset-x-3.5 bottom-3">
         <span className="line-clamp-2 text-[19px] leading-[1.2] font-semibold break-words">{trip.place}</span>
         <span className="mt-0.5 block text-[13px] text-glow-soft">{line}</span>

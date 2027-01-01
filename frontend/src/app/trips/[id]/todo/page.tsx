@@ -5,7 +5,27 @@ import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { TripBar, TripTop } from "@/components/bottom-bar";
 import { TripPage } from "@/components/trip-page";
-import { Back, Button, ErrorNote, Field, Filters, Headline, Icon, icons, initialOf, inputStyles, Label, linkStyles, listStyles, Loading, screenStyles, Sureness, TickBox } from "@/components/ui";
+import {
+  Back,
+  Button,
+  Columns,
+  ErrorNote,
+  Field,
+  Filters,
+  Headline,
+  Icon,
+  icons,
+  initialOf,
+  inputStyles,
+  Label,
+  linkStyles,
+  listStyles,
+  Loading,
+  pageStyles,
+  screenStyles,
+  Sureness,
+  TickBox,
+} from "@/components/ui";
 import { usePeople, useTaskActions, useTasks } from "@/lib/api";
 import { capital, dueText, today } from "@/lib/dates";
 import { useView } from "@/lib/view";
@@ -51,11 +71,21 @@ function Todo({ trip }: { trip: Trip }) {
   const left = tasks?.filter((t) => !t.done).length ?? 0;
   const shown = tasks?.filter((t) => whose === "everyone" || (whose === "friends") === !!t.memberId) ?? [];
   return (
-    <div className={`${screenStyles} pb-32`}>
+    <div className={`${pageStyles} pb-32`}>
       <TripTop trip={trip} />
       {tasks ? (
         <>
-          <Headline icon={icons.list} label="To do">
+          <Headline
+            icon={icons.list}
+            label="To do"
+            action={
+              tasks.length > 0 && (
+                <Button icon={icons.plus} onClick={() => show("add")}>
+                  Add a task
+                </Button>
+              )
+            }
+          >
             {tasks.length === 0 ? (
               <>
                 What needs <em>doing</em>?
@@ -70,7 +100,7 @@ function Todo({ trip }: { trip: Trip }) {
               </>
             )}
           </Headline>
-          <Nudge trip={trip} tasks={tasks} onDone={(id) => finish(id, true)} />
+          <Columns top={<Nudge trip={trip} tasks={tasks} onDone={(id) => finish(id, true)} />}>
           <ErrorNote error={update.error} />
           {tasks.length === 0 ? (
             <>
@@ -116,6 +146,7 @@ function Todo({ trip }: { trip: Trip }) {
               )}
             </>
           )}
+          </Columns>
         </>
       ) : error ? (
         <ErrorNote error={error} onRetry={() => refetch()} />

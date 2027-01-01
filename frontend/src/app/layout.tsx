@@ -21,8 +21,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body>
         <Providers>
-          {/* On computers, only the website and its login use the full width. */}
-          <main className="mx-auto min-h-dvh w-full max-w-xl has-[[data-wide]]:max-w-none pb-[env(safe-area-inset-bottom)]">{children}</main>
+          {/* A phone-sized column until the screen is wide enough for the side bar. Then each screen sets its own width. */}
+          <main className="mx-auto min-h-dvh w-full max-w-xl lg:max-w-none has-[[data-wide]]:max-w-none pb-[env(safe-area-inset-bottom)]">{children}</main>
         </Providers>
       </body>
     </html>
